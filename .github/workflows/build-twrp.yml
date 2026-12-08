@@ -7,7 +7,8 @@ on:
 
 env:
   TARGET_PRODUCT: twrp_pq83p02
-  BRANCH: main
+  DEVICE_TREE_BRANCH: main
+  TWRP_MANIFEST_BRANCH: twrp-14.1
   DEVICE_TREE_REPO: muzipp/device_nubia_pq83p02
 
 jobs:
@@ -32,19 +33,27 @@ jobs:
           sudo apt update
           sudo apt install -y git-core gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python3
 
+      # ========== 新增！安装 google repo 工具 ==========
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/.bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/.bin/repo
+          chmod a+rx ~/.bin/repo
+          echo "$HOME/.bin" >> $GITHUB_PATH
+
       - name: Repo init TWRP AOSP minimal manifest
         run: |
           mkdir -p twrp_src
           cd twrp_src
-          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ env.TWRP_MANIFEST_BRANCH }}
 
       - name: Cache .repo
         uses: actions/cache@v4
         with:
           path: twrp_src/.repo
-          key: twrp-repo-cache-twrp-14.1
+          key: twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
           restore-keys: |
-            twrp-repo-cache-twrp-14.1
+            twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
 
       - name: Repo sync source (j4 + retry)
         run: |
@@ -60,7 +69,7 @@ jobs:
           cd twrp_src
           mkdir -p device/nubia
           for i in 1 2 3; do
-            git clone --depth=1 -b ${{ env.BRANCH }} https://github.com/${{ env.DEVICE_TREE_REPO }}.git device/nubia/pq83p02 && break
+            git clone --depth=1 -b ${{ env.DEVICE_TREE_BRANCH }} https://github.com/${{ env.DEVICE_TREE_REPO }}.git device/nubia/pq83p02 && break
             echo "device tree clone retry $i"
             sleep 5
           done
@@ -85,7 +94,7 @@ jobs:
         if: always()
         with:
           path: twrp_src/.repo
-          key: twrp-repo-cache-twrp-14.1
+          key: twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
 
       - name: Complete job
         run: echo "Build job finished"
