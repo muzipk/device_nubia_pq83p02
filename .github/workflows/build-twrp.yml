@@ -10,7 +10,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    timeout-minutes: 600
     steps:
       - name: Deep clean disk space
         run: |
@@ -33,6 +33,15 @@ jobs:
           cd twrp_src
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1 --depth=1
 
+      - name: Cache .repo
+        id: cache-repo
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/twrp_src/.repo
+          key: twrp141-repo-cache-pq83p02
+          restore-keys: |
+            twrp141-repo-cache-
+
       - name: Repo sync source (j4 + retry)
         run: |
           cd twrp_src
@@ -51,11 +60,13 @@ jobs:
               exit 1
             fi
           done
+          df -h
 
       - name: Clone our device tree
         run: |
           cd twrp_src
-          git clone --depth=1 https://github.com/muzipk/device_nubia_pq83p02.git device/nubia/pq83p02
+          git clone --depth=1 https://github.com/muzipp/device_nubia_pq83p02.git device/nubia/pq83p02
+          ls -la device/nubia/pq83p02
 
       - name: Lunch and build recoveryimage
         run: |
@@ -63,9 +74,12 @@ jobs:
           source build/envsetup.sh
           lunch twrp_pq83p02-trunk-eng
           mka recoveryimage
+          ls -la out/target/product/twrp_pq83p02/
 
       - name: Upload recovery.img artifact
         uses: actions/upload-artifact@v4
         with:
           name: recovery-pq83p02
           path: twrp_src/out/target/product/twrp_pq83p02/recovery.img
+          if-no-files-found: error
+          retention-days: 7
