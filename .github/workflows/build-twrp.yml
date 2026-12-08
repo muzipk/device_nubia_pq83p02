@@ -53,7 +53,8 @@ jobs:
         run: |
           cd ~/twrp
           source build/envsetup.sh
-          lunch ${TARGET_PRODUCT}-eng
+          lunch ${TARGET_PRODUCT}-trunk-eng
+
           mka $TARGET_RECOVERY_PROJECT
 
       - name: Upload recovery.img artifact
