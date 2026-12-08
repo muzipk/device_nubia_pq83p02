@@ -30,8 +30,12 @@ jobs:
         run: |
           mkdir -p ~/twrp
           cd ~/twrp
-          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b $BRANCH
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b $BRANCH --depth=1
+
+      - name: Repo sync shallow
+        run: |
+          cd ~/twrp
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --depth=1
 
       - name: Clone device tree
         run: |
