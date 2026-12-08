@@ -1,6 +1,11 @@
-system /dev/block/mapper/system ext4 defaults defaults
-vendor /dev/block/mapper/vendor ext4 defaults defaults
-product /dev/block/mapper/product ext4 defaults defaults
-boot /dev/block/by-name/boot emmc defaults defaults
-recovery /dev/block/by-name/recovery emmc defaults defaults
-data /dev/block/by-name/userdata f2fs defaults defaults
+system    /dev/block/mapper/system     ext4  defaults  defaults
+system_ext /dev/block/mapper/system_ext ext4 defaults  defaults
+vendor    /dev/block/mapper/vendor     ext4  defaults  defaults
+product   /dev/block/mapper/product    ext4  defaults  defaults
+odm       /dev/block/mapper/odm        ext4  defaults  defaults
+boot      /dev/block/by-name/boot      emmc  defaults  defaults
+dtbo      /dev/block/by-name/dtbo      emmc  defaults  defaults
+recovery  /dev/block/by-name/recovery  emmc  defaults  defaults
+metadata  /dev/block/by-name/metadata  ext4  defaults  defaults
+data      /dev/block/by-name/userdata  f2fs  defaults  defaults
+usb-otg   /dev/block/sda1              auto  defaults  defaults
