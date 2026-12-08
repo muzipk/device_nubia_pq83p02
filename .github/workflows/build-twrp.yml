@@ -2,84 +2,90 @@ name: Build TWRP v87 pq83p02
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 env:
   TARGET_PRODUCT: twrp_pq83p02
-  BRANCH: twrp-14.1
+  BRANCH: main
+  DEVICE_TREE_REPO: muzipp/device_nubia_pq83p02
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 600
+
     steps:
+      - name: Set up job
+        run: echo "Job started"
+
       - name: Deep clean disk space
         run: |
-          sudo rm -rf /opt/hostedtoolcache /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          sudo rm -rf /usr/share/az_* /usr/share/swift /usr/share/miniconda /usr/local/julia*
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/hostedtoolcache
           sudo apt-get clean
-          sudo apt-get autoremove -y
-          sudo rm -rf /var/lib/apt/lists/*
-          sudo rm -rf /usr/local/share/boost /usr/local/share/doc
           df -h
 
       - name: Install build dependencies
         run: |
           sudo apt update
-          sudo apt install -y git gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev libgl1-mesa-dev libxml2-utils xsltproc unzip python3 repo
+          sudo apt install -y git-core gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python3
 
       - name: Repo init TWRP AOSP minimal manifest
         run: |
           mkdir -p twrp_src
           cd twrp_src
-          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1 --depth=1
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1
 
       - name: Cache .repo
-        id: cache-repo
         uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/twrp_src/.repo
-          key: twrp141-repo-cache-pq83p02
+          path: twrp_src/.repo
+          key: twrp-repo-cache-twrp-14.1
           restore-keys: |
-            twrp141-repo-cache-
+            twrp-repo-cache-twrp-14.1
 
       - name: Repo sync source (j4 + retry)
         run: |
           cd twrp_src
-          MAX_RETRY=5
-          for i in $(seq 1 $MAX_RETRY); do
-            echo "==== Repo sync attempt $i / $MAX_RETRY ===="
-            repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
-            if [ $? -eq 0 ]; then
-              echo "Repo sync SUCCESS"
-              break
-            fi
-            echo "Repo sync FAILED, retry after 10s..."
+          for i in 1 2 3; do
+            repo sync -j4 --force-sync && break
+            echo "repo sync retry $i"
             sleep 10
-            if [ $i -eq $MAX_RETRY ]; then
-              echo "All retries failed!"
-              exit 1
-            fi
           done
-          df -h
 
       - name: Clone our device tree
         run: |
           cd twrp_src
-          git clone --depth=1 https://github.com/muzipp/device_nubia_pq83p02.git device/nubia/pq83p02
+          mkdir -p device/nubia
+          for i in 1 2 3; do
+            git clone --depth=1 -b ${{ env.BRANCH }} https://github.com/${{ env.DEVICE_TREE_REPO }}.git device/nubia/pq83p02 && break
+            echo "device tree clone retry $i"
+            sleep 5
+          done
           ls -la device/nubia/pq83p02
 
       - name: Lunch and build recoveryimage
         run: |
           cd twrp_src
           source build/envsetup.sh
-          lunch twrp_pq83p02-trunk-eng
-          mka recoveryimage
-          ls -la out/target/product/twrp_pq83p02/
+          lunch ${{ env.TARGET_PRODUCT }}-userdebug
+          mka recoveryimage -j4
 
       - name: Upload recovery.img artifact
         uses: actions/upload-artifact@v4
         with:
-          name: recovery-pq83p02
-          path: twrp_src/out/target/product/twrp_pq83p02/recovery.img
+          name: twrp-pq83p02-recovery-v87
+          path: twrp_src/out/target/product/pq83p02/recovery.img
           if-no-files-found: error
-          retention-days: 7
+
+      - name: Post Cache .repo
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: twrp_src/.repo
+          key: twrp-repo-cache-twrp-14.1
+
+      - name: Complete job
+        run: echo "Build job finished"
