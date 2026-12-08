@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 env:
-  TARGET_PRODUCT: pq83p02
+    TARGET_PRODUCT: pq83p02
   TARGET_RECOVERY_PROJECT: twrp
   BRANCH: twrp-14.1
 
