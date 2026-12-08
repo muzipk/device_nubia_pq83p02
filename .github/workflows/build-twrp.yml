@@ -48,7 +48,7 @@ jobs:
           MAX_RETRY=5
           for i in $(seq 1 $MAX_RETRY); do
             echo "==== Repo sync attempt $i / $MAX_RETRY ===="
-            repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --depth=1
+            repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
             if [ $? -eq 0 ]; then
               echo "Repo sync SUCCESS"
               break
