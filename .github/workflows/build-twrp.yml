@@ -19,13 +19,20 @@ jobs:
       - name: Set up job
         run: echo "Job started"
 
+      # ========== 强力释放磁盘空间（重点优化） ==========
       - name: Deep clean disk space
         run: |
           sudo rm -rf /usr/share/dotnet
           sudo rm -rf /opt/ghc
           sudo rm -rf /usr/local/lib/android
           sudo rm -rf /opt/hostedtoolcache
+          sudo rm -rf /usr/share/swift
+          sudo rm -rf /usr/share/az_*
+          sudo rm -rf /usr/share/mono
+          sudo rm -rf /usr/share/php
+          sudo rm -rf /usr/share/rust
           sudo apt-get clean
+          sudo apt-get autoremove -y
           df -h
 
       - name: Install build dependencies
@@ -33,7 +40,6 @@ jobs:
           sudo apt update
           sudo apt install -y git-core gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python3
 
-      # ========== 新增！安装 google repo 工具 ==========
       - name: Install repo tool
         run: |
           mkdir -p ~/.bin
@@ -55,14 +61,16 @@ jobs:
           restore-keys: |
             twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
 
+      # ========== repo sync 增加 --no-tags 节省空间 ==========
       - name: Repo sync source (j4 + retry)
         run: |
           cd twrp_src
           for i in 1 2 3; do
-            repo sync -j4 --force-sync && break
+            repo sync -j4 --force-sync --no-tags && break
             echo "repo sync retry $i"
             sleep 10
           done
+          df -h
 
       - name: Clone our device tree
         run: |
