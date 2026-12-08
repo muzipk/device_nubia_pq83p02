@@ -14,6 +14,12 @@ jobs:
     timeout-minutes: 240
 
     steps:
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /opt/hostedtoolcache /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt clean
+          df -h
+
       - name: Install dependencies
         run: |
           sudo apt update
@@ -32,10 +38,10 @@ jobs:
           cd ~/twrp
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b $BRANCH --depth=1
 
-      - name: Repo sync shallow
+      - name: Repo sync
         run: |
           cd ~/twrp
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --depth=1
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
 
       - name: Clone device tree
         run: |
