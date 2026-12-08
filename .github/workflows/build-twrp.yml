@@ -5,7 +5,6 @@ on:
 
 env:
   TARGET_PRODUCT: twrp_pq83p02
-  TARGET_RECOVERY_PROJECT: twrp
   BRANCH: twrp-14.1
 
 jobs:
@@ -18,3 +17,37 @@ jobs:
           sudo rm -rf /opt/hostedtoolcache /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo apt clean
           df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y git gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev libgl1-mesa-dev libxml2-utils xsltproc unzip python3 repo
+
+      - name: Repo init TWRP AOSP minimal manifest
+        run: |
+          mkdir -p twrp_src
+          cd twrp_src
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1
+
+      - name: Repo sync source
+        run: |
+          cd twrp_src
+          repo sync -c -j8 --force-sync --no-clone-bundle
+
+      - name: Clone our device tree
+        run: |
+          cd twrp_src
+          git clone https://github.com/muzipk/device_nubia_pq83p02.git device/nubia/pq83p02
+
+      - name: Lunch and build recoveryimage
+        run: |
+          cd twrp_src
+          source build/envsetup.sh
+          lunch twrp_pq83p02-trunk-eng
+          mka recoveryimage
+
+      - name: Upload recovery.img artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-pq83p02
+          path: twrp_src/out/target/product/twrp_pq83p02/recovery.img
