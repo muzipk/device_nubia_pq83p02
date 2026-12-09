@@ -242,13 +242,18 @@ jobs:
                       if attr not in b:
                           b = b.replace('{', '{\n    ' + attr + ': true,', 1)
                       # combined_apis(frameworks-base-api) 在 //frameworks/base/api 跨仓库校验
-                      # 成员可见性；把 sdk_library 可见性放开为 public，避免逐个补包名。
-                      if '//visibility:public' not in b:
-                          if re.search(r'visibility:\s*\[[^\]]*\]', b):
-                              b = re.sub(r'visibility:\s*\[[^\]]*\],?',
-                                         'visibility: ["//visibility:public"],', b)
-                          else:
-                              b = b.replace('{', '{\n    visibility: ["//visibility:public"],', 1)
+                      # 成员可见性。主库可见性 + impl/stubs 子库可见性一并放开为 public；
+                      # 子库属性经 soong 转成 //visibility:override + public，优先级最高，
+                      # 可绕过主库 defaults 约束与继承歧义（报错成员为 <name>.impl 变体）。
+                      VIS_PUBLIC = '["//visibility:public"]'
+                      VIS_PROPS = ('visibility', 'impl_library_visibility',
+                                   'stubs_library_visibility', 'stubs_source_visibility')
+                      for vp in VIS_PROPS:
+                          if re.search(vp + r':\s*\[[^\]]*\]', b):
+                              b = re.sub(vp + r':\s*\[[^\]]*\],?',
+                                         vp + ': ' + VIS_PUBLIC + ',', b)
+                          elif vp + ':' not in b:
+                              b = b.replace('{', '{\n    ' + vp + ': ' + VIS_PUBLIC + ',', 1)
                   res += txt[last:s] + b; last = e
               res += txt[last:]
               if res != orig:
