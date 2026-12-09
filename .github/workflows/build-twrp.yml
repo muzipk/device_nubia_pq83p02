@@ -252,17 +252,15 @@ jobs:
                       if attr not in b:
                           b = b.replace('{', '{\n    ' + attr + ': true,', 1)
                       # combined_apis(frameworks-base-api) 在 //frameworks/base/api 跨仓库校验
-                      # 成员可见性。主库可见性 + impl/stubs 子库可见性一并放开为 public；
-                      # 子库属性经 soong 转成 //visibility:override + public，优先级最高，
-                      # 可绕过主库 defaults 约束与继承歧义（报错成员为 <name>.impl 变体）。
+                      # 成员可见性；主库 + impl/stubs 子库可见性放开为 public。
+                      # 注意：已有可见性数组一律保留原文——部分模块用 `] + <whitelist 变量>`
+                      # 拼接（如 Wifi 的 impl_library_visibility），正则替换会切断拼接导致 bp
+                      # 语法错误。仅在属性缺失时注入 public。
                       VIS_PUBLIC = '["//visibility:public"]'
                       VIS_PROPS = ('visibility', 'impl_library_visibility',
                                    'stubs_library_visibility', 'stubs_source_visibility')
                       for vp in VIS_PROPS:
-                          if re.search(vp + r':\s*\[[^\]]*\]', b):
-                              b = re.sub(vp + r':\s*\[[^\]]*\],?',
-                                         vp + ': ' + VIS_PUBLIC + ',', b)
-                          elif vp + ':' not in b:
+                          if vp + ':' not in b:
                               b = b.replace('{', '{\n    ' + vp + ': ' + VIS_PUBLIC + ',', 1)
                   res += txt[last:s] + b; last = e
               res += txt[last:]
