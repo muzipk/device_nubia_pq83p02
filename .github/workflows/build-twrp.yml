@@ -231,6 +231,18 @@ jobs:
                   f.write_text(txt)
                   count += 1
                   print('patched', f)
+          # framework-graphics 原 visibility 为精确包 //frameworks/base，不含 api 子包，
+          # 导致 combined_apis(frameworks-base-api) 校验不可见；放宽为 public。
+          hwui = pathlib.Path('frameworks/base/libs/hwui/Android.bp')
+          if hwui.exists():
+              ht = hwui.read_text(errors='replace')
+              hm = re.search(r'(java_sdk_library\s*\{\s*name:\s*"framework-graphics".*?)(\n\})', ht, re.S)
+              if hm:
+                  hb = hm.group(1)
+                  hb = re.sub(r'visibility:\s*\[[^\]]*\],?', 'visibility: ["//visibility:public"],', hb)
+                  ht = ht[:hm.start(1)] + hb + ht[hm.end(1):]
+                  hwui.write_text(ht)
+                  print('patched visibility', hwui)
           print('total bp patched:', count)
           PY
 
