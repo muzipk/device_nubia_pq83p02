@@ -59,9 +59,16 @@ jobs:
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
         run: |
-          # 注释掉超大的 prebuilts/rust，只编 TWRP 不需要 Rust 工具链
-          sed -i 's|<project path="prebuilts/rust"|<!-- <project path="prebuilts/rust"|g' .repo/manifests/default.xml
-          sed -i 's|name="platform/prebuilts/rust" />|name="platform/prebuilts/rust" /> -->|g' .repo/manifests/default.xml
+          # 只编 TWRP 不需要 Rust 工具链；用 Python 从 manifest 删除 prebuilts/rust 条目，
+          # 避免 sed 注释把 XML 标签截断导致 not well-formed
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path('.repo/manifests/default.xml')
+          xml = p.read_text(encoding='utf-8')
+          xml = re.sub(r'\s*<project path="prebuilts/rust"[^>]*/>', '', xml)
+          p.write_text(xml, encoding='utf-8')
+          print('removed prebuilts/rust project')
+          PY
           repo sync -j4 --fail-fast
           df -h
 
