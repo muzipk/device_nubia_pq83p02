@@ -7,7 +7,6 @@ on:
 
 env:
   TARGET_PRODUCT: twrp_pq83p02
-  DEVICE_TREE_BRANCH: main
   TWRP_MANIFEST_BRANCH: twrp-14.1
 
 jobs:
@@ -46,7 +45,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt update
-          sudo apt install -y git-core gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python3
+          sudo apt install -y git-core gnupg flex bison gperf build-essential zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z-dev ccache libgl1-mesa-dev libxml2-utils xsltproc unzip python3 rsync
 
       - name: Install repo tool
         run: |
@@ -80,11 +79,10 @@ jobs:
           done
           df -h
 
-      # ✅ 把checkout出来的当前仓库，复制进AOSP源码树 device/nubia/pq83p02
       - name: Copy device tree into AOSP source tree
         run: |
           mkdir -p twrp_src/device/nubia/pq83p02
-          cp -r ./* twrp_src/device/nubia/pq83p02/
+          rsync -a --exclude='twrp_src' --exclude='.git' ./ twrp_src/device/nubia/pq83p02/
           ls -la twrp_src/device/nubia/pq83p02
 
       - name: Lunch and build recoveryimage
