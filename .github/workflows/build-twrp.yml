@@ -211,6 +211,9 @@ jobs:
           python3 - <<'PY'
           import re, pathlib
           attr = 'unsafe_ignore_missing_latest_api'
+          # 仅 Java 库模块接受该属性；跳过 prebuilt_apis/filegroup/prebuilt 等非 Java 类型。
+          ALLOW_TYPES = {'java_sdk_library', 'java_library', 'java_library_static',
+                         'java_library_host', 'java_import', 'java_import_host'}
           count = 0
           for f in pathlib.Path('.').rglob('*.bp'):
               try:
@@ -224,6 +227,7 @@ jobs:
                   m = re.match(r'[ \t]*([A-Za-z_]\w*)\s*\{', txt[i:])
                   if not m:
                       i += 1; continue
+                  typ = m.group(1)
                   brace = i + txt[i:].index('{')
                   depth = 0; j = brace
                   while j < n:
@@ -232,11 +236,12 @@ jobs:
                           depth -= 1
                           if depth == 0: break
                       j += 1
-                  blocks.append((i, j + 1)); i = j + 1
-              for s, e in blocks:
+                  blocks.append((typ, i, j + 1)); i = j + 1
+              for typ, s, e in blocks:
                   block = txt[s:e]
                   nm = re.search(r'name:\s*"([^"]+)"', block)
-                  if nm and re.search(r'\.module\..*\.api$', nm.group(1)) and attr not in block:
+                  if (typ in ALLOW_TYPES and nm and
+                          re.search(r'\.module\..*\.api$', nm.group(1)) and attr not in block):
                       ins = block.index('{') + 1
                       newblock = block[:ins] + '\n    ' + attr + ': true,' + block[ins:]
                       txt = txt.replace(block, newblock, 1)
