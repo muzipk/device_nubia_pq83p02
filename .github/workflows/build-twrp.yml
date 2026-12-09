@@ -32,7 +32,7 @@ jobs:
           sudo apt-get autoremove -y
           df -h
 
-      - name: Install dependencies
+      - name: Install dependencies and repo tool
         shell: bash
         run: |
           sudo apt-get update
@@ -40,6 +40,11 @@ jobs:
             zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 \
             lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z-dev libgl1-mesa-dev \
             libxml2-utils xsltproc unzip python3 python3-pip rsync bc
+          # 安装 google repo 到用户目录
+          mkdir -p /home/runner/.bin
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo > /home/runner/.bin/repo
+          chmod a+x /home/runner/.bin/repo
+          echo "/home/runner/.bin" >> $GITHUB_PATH
           df -h
 
       - name: Repo init TWRP AOSP minimal manifest
@@ -50,10 +55,13 @@ jobs:
           cd twrp_src
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ env.TWRP_MANIFEST }}
 
-      - name: Repo sync full source
+      - name: Remove prebuilts/rust & Repo sync
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
         run: |
+          # 注释掉超大的 prebuilts/rust，只编 TWRP 不需要 Rust 工具链
+          sed -i 's|<project path="prebuilts/rust"|<!-- <project path="prebuilts/rust"|g' .repo/manifests/default.xml
+          sed -i 's|name="platform/prebuilts/rust" />|name="platform/prebuilts/rust" /> -->|g' .repo/manifests/default.xml
           repo sync -j4 --fail-fast
           df -h
 
@@ -63,7 +71,11 @@ jobs:
           SRC_ROOT="${{ github.workspace }}/device_nubia_pq83p02/twrp_src"
           DEV_TREE="${{ github.workspace }}/device_nubia_pq83p02"
           mkdir -p "$SRC_ROOT/device/nubia/pq83p02"
-          cp -r "$DEV_TREE/device/nubia/pq83p02/"* "$SRC_ROOT/device/nubia/pq83p02/"
+          cp -r "$DEV_TREE"/Android.mk "$DEV_TREE"/AndroidProducts.mk "$DEV_TREE"/BoardConfig.mk \
+                "$DEV_TREE"/device.mk "$DEV_TREE"/twrp.dependencies "$DEV_TREE"/twrp.fstab \
+                "$DEV_TREE"/twrp_pq83p02.mk "$DEV_TREE"/vendorsetup.sh \
+                "$DEV_TREE"/*.dts "$DEV_TREE"/*.dtb \
+                "$SRC_ROOT/device/nubia/pq83p02/"
 
       - name: Lunch and build recoveryimage
         shell: bash
