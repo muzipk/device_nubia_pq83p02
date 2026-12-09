@@ -211,38 +211,48 @@ jobs:
           python3 - <<'PY'
           import re, pathlib
           attr = 'unsafe_ignore_missing_latest_api'
-          # 该属性定义在 sdkLibraryProperties，对所有 java_sdk_library 合法；recovery 不需要
-          # 发布版 API 兼容检查，故对全部 sdk_library 关闭 compat 跟踪（不按模块名过滤，避免漏掉
-          # service-art、framework-nfc 这类非 *.module.*.api 命名的 sdk_library）。
-          PAT = re.compile(
-              r'(^[ \t]*)(java_sdk_library|java_sdk_library_import)([ \t]*\{[ \t]*\n)', re.M)
+          SDK_TYPES = ('java_sdk_library', 'java_sdk_library_import')
+
+          def blocks(txt):
+              i = 0; n = len(txt)
+              while i < n:
+                  m = re.match(r'[ \t]*([A-Za-z_]\w*)\s*\{', txt[i:])
+                  if not m:
+                      i += 1; continue
+                  typ = m.group(1); brace = i + txt[i:].index('{'); depth = 0; j = brace
+                  while j < n:
+                      if txt[j] == '{': depth += 1
+                      elif txt[j] == '}':
+                          depth -= 1
+                          if depth == 0: break
+                      j += 1
+                  yield typ, i, j + 1; i = j + 1
+
           count = 0
           for f in pathlib.Path('.').rglob('*.bp'):
               try:
                   txt = f.read_text(errors='replace')
               except Exception:
                   continue
-              if attr in txt:
-                  continue
-              orig = txt
-              txt = PAT.sub(
-                  lambda m: f'{m.group(1)}{m.group(2)}{m.group(3)}    {attr}: true,\n', txt)
-              if txt != orig:
-                  f.write_text(txt)
-                  count += 1
-                  print('patched', f)
-          # framework-graphics 原 visibility 为精确包 //frameworks/base，不含 api 子包，
-          # 导致 combined_apis(frameworks-base-api) 校验不可见；放宽为 public。
-          hwui = pathlib.Path('frameworks/base/libs/hwui/Android.bp')
-          if hwui.exists():
-              ht = hwui.read_text(errors='replace')
-              hm = re.search(r'(java_sdk_library\s*\{\s*name:\s*"framework-graphics".*?)(\n\})', ht, re.S)
-              if hm:
-                  hb = hm.group(1)
-                  hb = re.sub(r'visibility:\s*\[[^\]]*\],?', 'visibility: ["//visibility:public"],', hb)
-                  ht = ht[:hm.start(1)] + hb + ht[hm.end(1):]
-                  hwui.write_text(ht)
-                  print('patched visibility', hwui)
+              orig = txt; res = ''; last = 0
+              for typ, s, e in blocks(txt):
+                  b = txt[s:e]
+                  if typ in SDK_TYPES:
+                      # 关闭发布版 API 兼容跟踪（recovery 不需要）
+                      if attr not in b:
+                          b = b.replace('{', '{\n    ' + attr + ': true,', 1)
+                      # combined_apis(frameworks-base-api) 在 //frameworks/base/api 跨仓库校验
+                      # 成员可见性；把 sdk_library 可见性放开为 public，避免逐个补包名。
+                      if '//visibility:public' not in b:
+                          if re.search(r'visibility:\s*\[[^\]]*\]', b):
+                              b = re.sub(r'visibility:\s*\[[^\]]*\],?',
+                                         'visibility: ["//visibility:public"],', b)
+                          else:
+                              b = b.replace('{', '{\n    visibility: ["//visibility:public"],', 1)
+                  res += txt[last:s] + b; last = e
+              res += txt[last:]
+              if res != orig:
+                  f.write_text(res); count += 1; print('patched', f)
           print('total bp patched:', count)
           PY
 
