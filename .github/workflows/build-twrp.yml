@@ -60,23 +60,14 @@ jobs:
           cd twrp_src
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ env.TWRP_MANIFEST_BRANCH }}
 
-      - name: Cache .repo
-        uses: actions/cache@v4
-        with:
-          path: twrp_src/.repo
-          key: twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
-          restore-keys: |
-            twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
-
-      - name: Repo sync shallow source (j4 + retry)
+      - name: Repo sync full source
         run: |
           cd twrp_src
-          for i in 1 2 3; do
-            repo sync -j4 --force-sync --no-tags --depth=1 \
-              --exclude=platform/prebuilt/rust && break
-            echo "repo sync retry $i"
-            sleep 10
-          done
+          repo sync -j4 -c --force-sync --no-tags --depth=1
+          if [ ! -f build/envsetup.sh ]; then
+            echo "ERROR: build/envsetup.sh missing, repo sync failed!"
+            exit 1
+          fi
           df -h
 
       - name: Copy device tree into AOSP source tree
@@ -98,13 +89,6 @@ jobs:
           name: twrp-pq83p02-recovery-v87
           path: twrp_src/out/target/product/pq83p02/recovery.img
           if-no-files-found: error
-
-      - name: Post Cache .repo
-        uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: twrp_src/.repo
-          key: twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
 
       - name: Complete job
         run: echo "Build job finished"
