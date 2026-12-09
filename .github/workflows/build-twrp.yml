@@ -211,9 +211,13 @@ jobs:
           python3 - <<'PY'
           import re, pathlib
           attr = 'unsafe_ignore_missing_latest_api'
-          # 仅 Java 库模块接受该属性；跳过 prebuilt_apis/filegroup/prebuilt 等非 Java 类型。
-          ALLOW_TYPES = {'java_sdk_library', 'java_library', 'java_library_static',
-                         'java_library_host', 'java_import', 'java_import_host'}
+          # 仅 java_sdk_library 接受该属性（定义在 sdkLibraryProperties）。
+          ALLOW_TYPES = ('java_sdk_library', 'java_sdk_library_import')
+          # 正则定位 "类型 { 换行 name: \"模块名\""，在类型行与紧跟的 name 之间插入属性；
+          # 不做花括号块深度扫描，避免嵌套结构/注释导致块边界错位、属性误入其它模块。
+          PAT = re.compile(
+              r'(^[ \t]*)(java_sdk_library|java_sdk_library_import)([ \t]*\{[ \t]*\n)'
+              r'([ \t]*name:[ \t]*"([^"]+)")', re.M)
           count = 0
           for f in pathlib.Path('.').rglob('*.bp'):
               try:
@@ -221,30 +225,12 @@ jobs:
               except Exception:
                   continue
               orig = txt
-              i = 0; n = len(txt)
-              blocks = []
-              while i < n:
-                  m = re.match(r'[ \t]*([A-Za-z_]\w*)\s*\{', txt[i:])
-                  if not m:
-                      i += 1; continue
-                  typ = m.group(1)
-                  brace = i + txt[i:].index('{')
-                  depth = 0; j = brace
-                  while j < n:
-                      if txt[j] == '{': depth += 1
-                      elif txt[j] == '}':
-                          depth -= 1
-                          if depth == 0: break
-                      j += 1
-                  blocks.append((typ, i, j + 1)); i = j + 1
-              for typ, s, e in blocks:
-                  block = txt[s:e]
-                  nm = re.search(r'name:\s*"([^"]+)"', block)
-                  if (typ in ALLOW_TYPES and nm and
-                          re.search(r'\.module\..*\.api$', nm.group(1)) and attr not in block):
-                      ins = block.index('{') + 1
-                      newblock = block[:ins] + '\n    ' + attr + ': true,' + block[ins:]
-                      txt = txt.replace(block, newblock, 1)
+              def repl(m):
+                  indent, typ, openbr, nameline, name = m.groups()
+                  if attr not in m.group(0) and re.search(r'\.module\..*\.api$', name):
+                      return f'{indent}{typ}{openbr}    {attr}: true,\n{nameline}'
+                  return m.group(0)
+              txt = PAT.sub(repl, txt)
               if txt != orig:
                   f.write_text(txt)
                   count += 1
