@@ -271,6 +271,46 @@ jobs:
           print('total bp patched:', count)
           PY
 
+      - name: Collect source tree diagnostics
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
+        run: |
+          # 诊断：定位 framework stubs from-text 变体 panic 时 ApiFile 解析为 nil 的来源。
+          # 收集关键 API txt 落盘情况、保留仓清单、关键 mainline/sdk 快照目录、相关 bp 副本。
+          mkdir -p diag
+          {
+            echo "### core/api current/system/test txt";
+            ls -l frameworks/base/core/api/*.txt 2>&1;
+            echo; echo "### frameworks/base/api dir";
+            ls -l frameworks/base/api/ 2>&1;
+            echo; echo "### frameworks/base top-level";
+            ls frameworks/base/ 2>&1;
+            echo; echo "### repo project count";
+            repo list 2>/dev/null | wc -l;
+            echo; echo "### key dirs (OK/MISS)";
+            for p in frameworks/base frameworks/base/core/api frameworks/base/api libcore art dalvik libnativehelper \
+                     packages/modules/Console packages/modules/Media packages/modules/Connectivity \
+                     packages/modules/NetworkStack packages/modules/ArtPrebuilt \
+                     prebuilts/module_sdk/art prebuilts/module_sdk/Connectivity; do
+              [ -d "$p" ] && echo "OK   $p" || echo "MISS $p";
+            done;
+            echo; echo "### libcore/api dir";
+            ls libcore/api/ 2>&1 | head -20;
+            echo; echo "### Android.bp count (excl out)";
+            find . -name Android.bp -not -path './out/*' | wc -l;
+            echo; echo "### bp files referencing stubs_current";
+            grep -rl 'stubs_current' frameworks/base libcore 2>/dev/null;
+            echo; echo "### full repo list";
+            repo list 2>/dev/null;
+          } > diag/diag.txt 2>&1
+          # 保留相关 bp 副本，便于离线核对模块定义与 api_file 引用
+          mkdir -p diag/bp
+          cp frameworks/base/api/StubLibraries.bp diag/bp/ 2>/dev/null || true
+          cp frameworks/base/core/api/Android.bp diag/bp/ 2>/dev/null || true
+          cp libcore/JavaLibrary.bp diag/bp/ 2>/dev/null || true
+          echo "=== diag.txt ==="
+          cat diag/diag.txt
+
       - name: Lunch and build recoveryimage
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
@@ -283,6 +323,14 @@ jobs:
           lunch ${{ env.TARGET_PRODUCT }}-${{ env.TARGET_RELEASE }}-${{ env.TARGET_BUILD_VARIANT }}
           make recoveryimage -j4
           ls -la out/target/product/pq83p02/
+
+      - name: Upload diagnostics (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-pq83p02
+          path: device_nubia_pq83p02/twrp_src/diag
+          if-no-files-found: ignore
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
