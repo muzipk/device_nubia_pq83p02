@@ -111,6 +111,12 @@ jobs:
           KEEP_TOOLCHAIN = (
               'toolchain/pgo-profiles',
           )
+          # art/module 的 API 兼容跟踪 latest filegroup（prebuilt_apis 生成）来源，被 packages/ 与
+          # module_sdk 剔除规则误伤，必须显式补回。
+          KEEP_PREBUILT_API = (
+              'packages/modules/ArtPrebuilt',
+              'prebuilts/module_sdk/art',
+          )
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
               r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
@@ -123,7 +129,7 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
-              if path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN:
+              if path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API:
                   return True
               if 'trusty' in groups:
                   return False
