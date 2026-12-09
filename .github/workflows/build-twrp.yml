@@ -104,6 +104,8 @@ jobs:
           KEEP_EXTERNAL = (
               'external/golang-protobuf', 'external/starlark-go', 'external/go-cmp',
               'external/spdx-tools',
+              # NDK 模块 first_version/versions 标签经 build/bazel 加载 skylib，必须保留。
+              'external/bazel-skylib',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
