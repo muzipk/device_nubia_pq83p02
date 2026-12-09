@@ -1,75 +1,82 @@
 name: Build TWRP v87 pq83p02
 
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
+
+env:
+  TARGET_PRODUCT: pq83p02
+  TARGET_BUILD_VARIANT: eng
+  TWRP_MANIFEST: twrp-14.1
 
 jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout 设备树
+      - name: Checkout device tree
         uses: actions/checkout@v4
         with:
-          path: device_tree
+          path: device_nubia_pq83p02
 
-      - name: Aggressive disk cleanup
+      - name: Free Disk Space
+        shell: bash
         run: |
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/.ghcup
           sudo rm -rf /usr/share/dotnet
           sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/hostedtoolcache
-          sudo rm -rf /var/lib/docker
-          sudo rm -rf /snap
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
           sudo apt-get clean
           sudo apt-get autoremove -y
           df -h
 
       - name: Install dependencies
+        shell: bash
         run: |
-          sudo apt update
-          sudo apt install -y git repo python3 python3-pip bc bison build-essential ccache flex g++-multilib gcc-multilib libc6-dev-i386 lib32ncurses-dev x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip openjdk-17-jdk
+          sudo apt-get update
+          sudo apt-get install -y git gnupg flex bison gperf build-essential \
+            zip curl zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 \
+            lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z-dev libgl1-mesa-dev \
+            libxml2-utils xsltproc unzip python3 python3-pip rsync bc
           df -h
 
-      - name: repo init TWRP AOSP minimal manifest
+      - name: Repo init TWRP AOSP minimal manifest
+        shell: bash
+        working-directory: device_nubia_pq83p02
         run: |
-          mkdir -p /mnt/twrp_src
-          cd /mnt/twrp_src
-          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1 --depth=1
-          df -h
+          mkdir -p twrp_src
+          cd twrp_src
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ env.TWRP_MANIFEST }}
 
       - name: Repo sync full source
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
         run: |
-          cd /mnt/twrp_src
-          repo sync -j4 -c --force-sync --no-tags
-          if [ ! -f build/envsetup.sh ]; then
-            echo "ERROR: build/envsetup.sh missing, repo sync failed!"
-            exit 1
-          fi
+          repo sync -j4 --fail-fast
           df -h
 
-      - name: Copy device tree into AOSP source tree
+      - name: Copy device tree into source tree
+        shell: bash
         run: |
-          cd /mnt/twrp_src
-          # 复制设备树到 device/nubia/pq83p02 （按你设备树真实路径，如不一样自行修改）
-          mkdir -p device/nubia/pq83p02
-          cp -r $GITHUB_WORKSPACE/device_tree/* device/nubia/pq83p02/
-          ls -la device/nubia/pq83p02/
-          df -h
+          SRC_ROOT="${{ github.workspace }}/device_nubia_pq83p02/twrp_src"
+          DEV_TREE="${{ github.workspace }}/device_nubia_pq83p02"
+          mkdir -p "$SRC_ROOT/device/nubia/pq83p02"
+          cp -r "$DEV_TREE/device/nubia/pq83p02/"* "$SRC_ROOT/device/nubia/pq83p02/"
 
       - name: Lunch and build recoveryimage
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
         run: |
-          cd /mnt/twrp_src
           source build/envsetup.sh
-          lunch twrp_pq83p02-eng
-          mka recoveryimage
-          df -h
+          lunch ${{ env.TARGET_PRODUCT }}-${{ env.TARGET_BUILD_VARIANT }}
+          make recoveryimage -j4
+          ls -la out/target/product/pq83p02/
 
-      - name: Upload recovery.img artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: recovery-pq83p02
-          path: /mnt/twrp_src/out/target/product/pq83p02/recovery.img
+          path: device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
           if-no-files-found: error
-
-      - name: Complete job
-        run: echo "Build finished"
