@@ -9,7 +9,6 @@ env:
   TARGET_PRODUCT: twrp_pq83p02
   DEVICE_TREE_BRANCH: main
   TWRP_MANIFEST_BRANCH: twrp-14.1
-  DEVICE_TREE_REPO: muzipp/device_nubia_pq83p02
 
 jobs:
   build:
@@ -18,6 +17,9 @@ jobs:
       contents: read
 
     steps:
+      - name: Checkout 当前设备树仓库
+        uses: actions/checkout@v4
+
       - name: Set up job
         run: echo "Job started"
 
@@ -78,16 +80,12 @@ jobs:
           done
           df -h
 
-      - name: Clone our device tree
+      # ✅ 把checkout出来的当前仓库，复制进AOSP源码树 device/nubia/pq83p02
+      - name: Copy device tree into AOSP source tree
         run: |
-          cd twrp_src
-          mkdir -p device/nubia
-          for i in 1 2 3; do
-            git clone --depth=1 -b ${{ env.DEVICE_TREE_BRANCH }} https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ env.DEVICE_TREE_REPO }}.git device/nubia/pq83p02 && break
-            echo "device tree clone retry $i"
-            sleep 5
-          done
-          ls -la device/nubia/pq83p02
+          mkdir -p twrp_src/device/nubia/pq83p02
+          cp -r ./* twrp_src/device/nubia/pq83p02/
+          ls -la twrp_src/device/nubia/pq83p02
 
       - name: Lunch and build recoveryimage
         run: |
