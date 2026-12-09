@@ -102,6 +102,10 @@ jobs:
           KEEP_EXTERNAL = (
               'external/golang-protobuf', 'external/starlark-go',
           )
+          # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
+          KEEP_TOOLCHAIN = (
+              'toolchain/pgo-profiles',
+          )
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
               r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
@@ -114,7 +118,7 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
-              if path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or path in KEEP_EXTERNAL:
+              if path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN:
                   return True
               if 'trusty' in groups:
                   return False
