@@ -106,6 +106,8 @@ jobs:
               'external/spdx-tools',
               # NDK 模块 first_version/versions 标签经 build/bazel 加载 skylib，必须保留。
               'external/bazel-skylib',
+              # mainline Media 模块静态依赖 exoplayer（exoplayer-media_apex）。
+              'external/exoplayer',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
@@ -129,7 +131,13 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
-              if path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API:
+              if (path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or
+                      path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API or
+                      # mainline 模块及其 SDK 快照：frameworks/av、frameworks/base 等保留树的
+                      # classpath_fragment 会引用这些模块成员；裁剪后 soong 解析成员依赖为 nil 直接 panic。
+                      # 对齐官方 pdk 组保留 packages/modules 与 prebuilts/module_sdk。
+                      path.startswith('packages/modules/') or
+                      path.startswith('prebuilts/module_sdk/')):
                   return True
               if 'trusty' in groups:
                   return False
@@ -145,7 +153,9 @@ jobs:
               # /libchrome/system 系列等）必须保留；default.xml 里的其它 external/packages 剔除。
               if in_twrp_default:
                   return True
-              if path.startswith(('packages/', 'external/')):
+              if path.startswith('external/'):
+                  return False
+              if path.startswith('packages/') and not path.startswith('packages/modules/'):
                   return False
               return path.startswith(KEEP_TOP) or path in ('bionic', 'art', 'dalvik',
                                                            'libcore', 'libnativehelper')
