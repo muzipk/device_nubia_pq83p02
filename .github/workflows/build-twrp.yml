@@ -86,7 +86,8 @@ jobs:
                 return ''
             return tag
 
-          xml = re.sub(r'<project[^>]*/?>', drop, xml)
+          # 完整匹配单行自闭合与多行（含 linkfile）project，避免只删开始标签导致配对错位
+          xml = re.sub(r'<project\b[^>]*/?>|<project\b[^>]*>.*?</project>', drop, xml)
           p.write_text(xml, encoding='utf-8')
           left = len(re.findall(r'<project ', xml))
           print(f'manifest trimmed, projects left: {left}')
