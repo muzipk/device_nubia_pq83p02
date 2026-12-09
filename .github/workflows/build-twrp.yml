@@ -147,12 +147,20 @@ jobs:
                 "$DEV_TREE"/twrp_pq83p02.mk "$DEV_TREE"/vendorsetup.sh \
                 "$DEV_TREE"/*.dts "$DEV_TREE"/*.dtb \
                 "$SRC_ROOT/device/nubia/pq83p02/"
+          echo "=== device tree dir ==="
+          ls -la "$SRC_ROOT/device/nubia/pq83p02/"
+          echo "=== AndroidProducts.mk copied ==="
+          cat "$SRC_ROOT/device/nubia/pq83p02/AndroidProducts.mk"
 
       - name: Lunch and build recoveryimage
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
         run: |
           source build/envsetup.sh
+          echo "=== AndroidProducts.mk.list (soong module paths) ==="
+          cat out/.module_paths/AndroidProducts.mk.list 2>/dev/null || echo "(no module_paths list yet)"
+          echo "=== product dirs under device/ ==="
+          ls -la device/ || echo "(no device dir)"
           lunch ${{ env.TARGET_PRODUCT }}-${{ env.TARGET_BUILD_VARIANT }}
           make recoveryimage -j4
           ls -la out/target/product/pq83p02/
