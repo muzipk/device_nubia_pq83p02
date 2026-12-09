@@ -70,9 +70,22 @@ jobs:
           base = pathlib.Path('.repo/manifests')
           PROJ = r'<project\b[^>]*/>|<project\b[^>]*>.*?</project>'
 
+          # 白名单：只保留编 TWRP Recovery 必需的核心树，其余大块（external、packages、
+          # prebuilts 模拟器/NDK/SDK、其它厂商板级、测试套件、trusty）一律剔除，避免磁盘爆满。
+          KEEP_TOP = ('bootable/', 'build/', 'bionic/', 'art/', 'system/', 'kernel/',
+                      'hardware/', 'frameworks/', 'libnativehelper/', 'dalvik/', 'libcore/',
+                      'development/')
+          KEEP_PREBUILTS = ('prebuilts/build-tools', 'prebuilts/clang-tools',
+                            'prebuilts/clang/host/linux-x86', 'prebuilts/jdk/jdk17',
+                            'prebuilts/jdk/jdk11')
+          # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
+          DROP_PREBUILT_RE = re.compile(
+              r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
+              r'cmdline-tools|bazel|maven_repo|misc|r8|runtime|remoteexecution-client|asuite|'
+              r'checkstyle|ktlint|gradle-plugin|bundletool|checkcolor|devtools|'
+              r'manifest-merger|cmake|go|gcc|clang-tools|rust)/')
+
           def keep_tag(tag):
-              if 'path="prebuilts/rust"' in tag:
-                  return False
               g = re.search(r'groups="([^"]+)"', tag)
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
@@ -83,7 +96,14 @@ jobs:
                   return False
               if path.startswith('device/') and not re.search(r'generic|trusty', path):
                   return False
-              return True
+              if DROP_PREBUILT_RE.match(path):
+                  return False
+              if path.startswith('prebuilts/'):
+                  return path.startswith(KEEP_PREBUILTS)
+              if path.startswith(('packages/', 'external/')):
+                  return False
+              return path.startswith(KEEP_TOP) or path in ('bionic', 'art', 'dalvik',
+                                                           'libcore', 'libnativehelper')
 
           # 1) 先裁剪 default.xml 里的 project
           p = base / 'default.xml'
