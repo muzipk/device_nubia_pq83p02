@@ -96,6 +96,7 @@ jobs:
           # 必须保留，不能被 prebuilts 剔除正则里的 go/tools 关键字误伤。
           KEEP_PREBUILT_TOOLCHAIN = (
               'prebuilts/go/linux-x86', 'prebuilts/tools',
+              'prebuilts/bazel/common',
           )
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
