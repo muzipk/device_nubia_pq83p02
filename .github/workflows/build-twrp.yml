@@ -119,6 +119,12 @@ jobs:
               'packages/modules/ArtPrebuilt',
               'prebuilts/module_sdk/art',
           )
+          # recovery 不需要、且其构建工具链（PDL 编译器/Rust/Python 生成器）在裁剪环境
+          # 无法补齐的 mainline 模块；不同步其源码与对应 module_sdk 快照，避免 bp 解析报错。
+          DROP_MODULES = (
+              'packages/modules/Bluetooth',
+              'prebuilts/module_sdk/Bluetooth',
+          )
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
               r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
@@ -136,8 +142,9 @@ jobs:
                       # mainline 模块及其 SDK 快照：frameworks/av、frameworks/base 等保留树的
                       # classpath_fragment 会引用这些模块成员；裁剪后 soong 解析成员依赖为 nil 直接 panic。
                       # 对齐官方 pdk 组保留 packages/modules 与 prebuilts/module_sdk。
-                      path.startswith('packages/modules/') or
-                      path.startswith('prebuilts/module_sdk/')):
+                      ((path.startswith('packages/modules/') or
+                        path.startswith('prebuilts/module_sdk/')) and
+                       not any(path == m or path.startswith(m + '/') for m in DROP_MODULES))):
                   return True
               if 'trusty' in groups:
                   return False
