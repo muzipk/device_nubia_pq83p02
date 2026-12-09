@@ -92,6 +92,11 @@ jobs:
           # 核心树里被分组规则（tradefed/vts/cts 等）误伤、但属编译前置依赖的项目，必须保留。
           KEEP_BUILD = ('build/blueprint', 'build/release',
                         'kernel/configs', 'bootable/libbootloader')
+          # 编译前置工具链（Go 工具链供 blueprint/soong 用，prebuilts/tools 是主机构建工具），
+          # 必须保留，不能被 prebuilts 剔除正则里的 go/tools 关键字误伤。
+          KEEP_PREBUILT_TOOLCHAIN = (
+              'prebuilts/go/linux-x86', 'prebuilts/tools',
+          )
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
               r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
@@ -104,7 +109,7 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
-              if path in KEEP_TWRP or path in KEEP_BUILD:
+              if path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN:
                   return True
               if 'trusty' in groups:
                   return False
