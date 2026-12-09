@@ -60,12 +60,8 @@ jobs:
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
         run: |
-          # 只编 TWRP  Recovery，裁剪 manifest 里用不到的大块项目，避免 runner 磁盘爆满：
-          #  - prebuilts/rust：Rust 工具链
-          #  - trusty 分组：可信执行环境（TWRP 不使用）
-          #  - cts/vts/tradefed：兼容性测试套件
-          #  - 其它 device/* 板级：与本机无关的厂商板级支持包
-          # 用 Python 解析删除 project 条目，避免 sed 截断 XML 标签导致 not well-formed
+          # 只编 TWRP Recovery，裁剪 manifest 里用不到的大块项目，避免 runner 磁盘爆满。
+          # 用 Python 解析删除 project 条目，避免 sed 截断 XML 标签导致 not well-formed。
           python3 - <<'PY'
           import re, pathlib
           base = pathlib.Path('.repo/manifests')
@@ -93,6 +89,9 @@ jobs:
               'vendor/qcom/opensource/interfaces',
               'vendor/qcom/opensource/vibrator',
           )
+          # 核心树里被分组规则（tradefed/vts/cts 等）误伤、但属编译前置依赖的项目，必须保留。
+          KEEP_BUILD = ('build/blueprint', 'build/release',
+                        'kernel/configs', 'bootable/libbootloader')
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
               r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
@@ -105,7 +104,7 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
-              if path in KEEP_TWRP:
+              if path in KEEP_TWRP or path in KEEP_BUILD:
                   return True
               if 'trusty' in groups:
                   return False
