@@ -63,7 +63,7 @@ jobs:
       - name: Repo sync full source
         run: |
           cd twrp_src
-          repo sync -j4 -c --force-sync --no-tags --depth=1
+          repo sync -j4 -c --force-sync --no-tags
           if [ ! -f build/envsetup.sh ]; then
             echo "ERROR: build/envsetup.sh missing, repo sync failed!"
             exit 1
