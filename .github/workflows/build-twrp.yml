@@ -14,12 +14,13 @@ env:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
 
     steps:
       - name: Set up job
         run: echo "Job started"
 
-      # ========== 超强力磁盘清理 ==========
       - name: Aggressive deep clean disk space
         run: |
           sudo rm -rf /usr/share/dotnet
@@ -66,7 +67,6 @@ jobs:
           restore-keys: |
             twrp-repo-cache-${{ env.TWRP_MANIFEST_BRANCH }}
 
-      # ========== 核心改动：--depth=1 浅同步 + --no-tags，排除超大prebuilt rust ==========
       - name: Repo sync shallow source (j4 + retry)
         run: |
           cd twrp_src
@@ -83,7 +83,7 @@ jobs:
           cd twrp_src
           mkdir -p device/nubia
           for i in 1 2 3; do
-            git clone --depth=1 -b ${{ env.DEVICE_TREE_BRANCH }} https://github.com/${{ env.DEVICE_TREE_REPO }}.git device/nubia/pq83p02 && break
+            git clone --depth=1 -b ${{ env.DEVICE_TREE_BRANCH }} https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ env.DEVICE_TREE_REPO }}.git device/nubia/pq83p02 && break
             echo "device tree clone retry $i"
             sleep 5
           done
