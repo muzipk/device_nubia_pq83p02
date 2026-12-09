@@ -121,6 +121,25 @@ jobs:
               'packages/modules/ArtPrebuilt',
               'prebuilts/module_sdk/art',
           )
+          # frameworks-base-api combined_apis 的 bootclasspath 聚合的 mainline 模块，其 module_sdk
+          # API 快照被 remove-minimal.xml 显式 remove-project 二次剔除；裁剪后这些 contribution 的
+          # ApiFile 解析为 nil，soong 生成 ninja 时在 stubs from-text 变体 panic（paths cannot be nil）。
+          # 强制恢复这些快照（Bluetooth 工具链裁不齐，仍保留在 DROP_MODULES）。
+          RESTORE_SDK = (
+              'prebuilts/module_sdk/art',
+              'prebuilts/module_sdk/Connectivity',
+              'prebuilts/module_sdk/conscrypt',
+              'prebuilts/module_sdk/IPsec',
+              'prebuilts/module_sdk/Media',
+              'prebuilts/module_sdk/MediaProvider',
+              'prebuilts/module_sdk/Permission',
+              'prebuilts/module_sdk/Scheduling',
+              'prebuilts/module_sdk/SdkExtensions',
+              'prebuilts/module_sdk/StatsD',
+              'prebuilts/module_sdk/Wifi',
+          )
+          # bootclasspath 核心加密库源码（external/conscrypt），被 external 通用剔除规则误伤，必须恢复。
+          RESTORE_EXTERNAL = ('external/conscrypt',)
           # recovery 不需要、且其构建工具链（PDL 编译器/Rust/Python 生成器）在裁剪环境
           # 无法补齐的 mainline 模块；不同步其源码与对应 module_sdk 快照，避免 bp 解析报错。
           DROP_MODULES = (
@@ -139,6 +158,8 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
+              if path in RESTORE_SDK or path in RESTORE_EXTERNAL:
+                  return True
               if (path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or
                       path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API or
                       # mainline 模块及其 SDK 快照：frameworks/av、frameworks/base 等保留树的
@@ -184,14 +205,21 @@ jobs:
                       if n:
                           kept.add(n.group(1))
 
-          # 3) 清理每个文件里指向已不存在 project 的悬空 remove-project（按 name 或 path 引用）
-          def dangling(m):
-              if m.group(1) in kept:
+          # 3) 清理 remove-project：白名单（RESTORE）仓强制恢复——直接删掉其 remove-project 条目，
+          # 不被 remove-minimal.xml 二次剔除；其余只清理指向已不存在 project 的悬空条目。
+          RESTORE_VALUES = set(RESTORE_SDK) | set(RESTORE_EXTERNAL)
+          RESTORE_VALUES |= {pp.replace('prebuilts/module_sdk/', 'platform/prebuilts/module_sdk/')
+                             for pp in RESTORE_SDK}
+          def clean_remove(m):
+              val = m.group(1)
+              if val in RESTORE_VALUES:
+                  return ''
+              if val in kept:
                   return m.group(0)
               return ''
           for f in base.rglob('*.xml'):
               x = f.read_text(encoding='utf-8')
-              x = re.sub(r'\s*<remove-project(?: name| path)="([^"]+)"\s*/>', dangling, x)
+              x = re.sub(r'\s*<remove-project(?: name| path)="([^"]+)"\s*/>', clean_remove, x)
               f.write_text(x, encoding='utf-8')
 
           left = len(re.findall(r'<project ', xml))
