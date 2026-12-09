@@ -250,20 +250,11 @@ jobs:
               for typ, s, e in blocks(txt):
                   b = txt[s:e]
                   if typ in SDK_TYPES:
-                      # 关闭发布版 API 兼容跟踪（recovery 不需要）
+                      # 关闭发布版 API 兼容跟踪（recovery 不需要）。
+                      # 不动任何 visibility 属性：主库 private 与子库 public 混用会被 soong
+                      # 判为 "cannot mix private with other visibility rules"；子库可见性由主库继承。
                       if attr not in b:
                           b = b.replace('{', '{\n    ' + attr + ': true,', 1)
-                      # combined_apis(frameworks-base-api) 在 //frameworks/base/api 跨仓库校验
-                      # 成员可见性；主库 + impl/stubs 子库可见性放开为 public。
-                      # 注意：已有可见性数组一律保留原文——部分模块用 `] + <whitelist 变量>`
-                      # 拼接（如 Wifi 的 impl_library_visibility），正则替换会切断拼接导致 bp
-                      # 语法错误。仅在属性缺失时注入 public。
-                      VIS_PUBLIC = '["//visibility:public"]'
-                      VIS_PROPS = ('visibility', 'impl_library_visibility',
-                                   'stubs_library_visibility', 'stubs_source_visibility')
-                      for vp in VIS_PROPS:
-                          if vp + ':' not in b:
-                              b = b.replace('{', '{\n    ' + vp + ': ' + VIS_PUBLIC + ',', 1)
                   res += txt[last:s] + b; last = e
               res += txt[last:]
               if res != orig:
