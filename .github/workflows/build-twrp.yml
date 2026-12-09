@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  TARGET_PRODUCT: pq83p02
+  TARGET_PRODUCT: twrp_pq83p02
   TARGET_BUILD_VARIANT: eng
   TWRP_MANIFEST: twrp-14.1
 
