@@ -67,36 +67,45 @@ jobs:
           # 用 Python 解析删除 project 条目，避免 sed 截断 XML 标签导致 not well-formed
           python3 - <<'PY'
           import re, pathlib
-          p = pathlib.Path('.repo/manifests/default.xml')
+          base = pathlib.Path('.repo/manifests')
+          PROJ = r'<project\b[^>]*/>|<project\b[^>]*>.*?</project>'
+
+          def keep_tag(tag):
+              if 'path="prebuilts/rust"' in tag:
+                  return False
+              g = re.search(r'groups="([^"]+)"', tag)
+              groups = g.group(1) if g else ''
+              path = re.search(r'path="([^"]+)"', tag)
+              path = path.group(1) if path else ''
+              if 'trusty' in groups:
+                  return False
+              if re.search(r'cts|vts|tradefed', groups):
+                  return False
+              if path.startswith('device/') and not re.search(r'generic|trusty', path):
+                  return False
+              return True
+
+          # 1) 先裁剪 default.xml 里的 project
+          p = base / 'default.xml'
           xml = p.read_text(encoding='utf-8')
-
-          def drop(m):
-            tag = m.group(0)
-            if 'path="prebuilts/rust"' in tag:
-                return ''
-            g = re.search(r'groups="([^"]+)"', tag)
-            groups = g.group(1) if g else ''
-            path = re.search(r'path="([^"]+)"', tag)
-            path = path.group(1) if path else ''
-            if 'trusty' in groups:
-                return ''
-            if re.search(r'cts|vts|tradefed', groups):
-                return ''
-            if path.startswith('device/') and not re.search(r'generic|trusty', path):
-                return ''
-            return tag
-
-          # 完整匹配单行自闭合与多行（含 linkfile）project，避免只删开始标签导致配对错位
-          xml = re.sub(r'<project\b[^>]*/>|<project\b[^>]*>.*?</project>', drop, xml)
-
-          # 同步删除指向已移除项目的 remove-project（否则 repo 报 "specifies non-existent project"）
-          kept_names = set(re.search(r'name="([^"]+)"', b).group(1)
-                           for b in re.findall(r'<project\b[^>]*/>|<project\b[^>]*>.*?</project>', xml, re.S)
-                           if re.search(r'name="([^"]+)"', b))
-          xml = re.sub(r'\s*<remove-project name="([^"]+)"\s*/>',
-                       lambda m: '' if m.group(1) not in kept_names else m.group(0), xml)
-
+          xml = re.sub(PROJ, lambda m: m.group(0) if keep_tag(m.group(0)) else '', xml, flags=re.S)
           p.write_text(xml, encoding='utf-8')
+
+          # 2) 汇总所有 manifest 文件中保留下来的 project name（含被 include 的 twrp-default.xml）
+          kept = set()
+          for f in base.rglob('*.xml'):
+              for b in re.findall(PROJ, f.read_text(encoding='utf-8'), re.S):
+                  n = re.search(r'name="([^"]+)"', b)
+                  if n:
+                      kept.add(n.group(1))
+
+          # 3) 清理每个文件里指向已不存在 project 的悬空 remove-project
+          for f in base.rglob('*.xml'):
+              x = f.read_text(encoding='utf-8')
+              x = re.sub(r'\s*<remove-project name="([^"]+)"\s*/>',
+                         lambda m: '' if m.group(1) not in kept else m.group(0), x)
+              f.write_text(x, encoding='utf-8')
+
           left = len(re.findall(r'<project ', xml))
           print(f'manifest trimmed, projects left: {left}')
           PY
