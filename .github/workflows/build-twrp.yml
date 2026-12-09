@@ -55,19 +55,41 @@ jobs:
           cd twrp_src
           repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ env.TWRP_MANIFEST }}
 
-      - name: Remove prebuilts/rust & Repo sync
+      - name: Trim manifest & Repo sync
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
         run: |
-          # 只编 TWRP 不需要 Rust 工具链；用 Python 从 manifest 删除 prebuilts/rust 条目，
-          # 避免 sed 注释把 XML 标签截断导致 not well-formed
+          # 只编 TWRP  Recovery，裁剪 manifest 里用不到的大块项目，避免 runner 磁盘爆满：
+          #  - prebuilts/rust：Rust 工具链
+          #  - trusty 分组：可信执行环境（TWRP 不使用）
+          #  - cts/vts/tradefed：兼容性测试套件
+          #  - 其它 device/* 板级：与本机无关的厂商板级支持包
+          # 用 Python 解析删除 project 条目，避免 sed 截断 XML 标签导致 not well-formed
           python3 - <<'PY'
           import re, pathlib
           p = pathlib.Path('.repo/manifests/default.xml')
           xml = p.read_text(encoding='utf-8')
-          xml = re.sub(r'\s*<project path="prebuilts/rust"[^>]*/>', '', xml)
+
+          def drop(m):
+            tag = m.group(0)
+            if 'path="prebuilts/rust"' in tag:
+                return ''
+            g = re.search(r'groups="([^"]+)"', tag)
+            groups = g.group(1) if g else ''
+            path = re.search(r'path="([^"]+)"', tag)
+            path = path.group(1) if path else ''
+            if 'trusty' in groups:
+                return ''
+            if re.search(r'cts|vts|tradefed', groups):
+                return ''
+            if path.startswith('device/') and not re.search(r'generic|trusty', path):
+                return ''
+            return tag
+
+          xml = re.sub(r'<project[^>]*/?>', drop, xml)
           p.write_text(xml, encoding='utf-8')
-          print('removed prebuilts/rust project')
+          left = len(re.findall(r'<project ', xml))
+          print(f'manifest trimmed, projects left: {left}')
           PY
           repo sync -j4 --fail-fast
           df -h
