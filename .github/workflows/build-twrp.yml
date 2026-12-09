@@ -202,6 +202,51 @@ jobs:
           echo "=== AndroidProducts.mk.list ==="
           cat "$SRC_ROOT/out/.module_paths/AndroidProducts.mk.list"
 
+      - name: Disable API compat tracking for module SDK libraries
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
+        run: |
+          # TWRP Recovery 不做发布版 API 兼容检查；prebuilts/sdk 的 latest 跟踪 txt 被裁剪，
+          # 给各 module sdk_library 关闭 compat 跟踪，避免 "missing tracking files" 阻断 soong 解析。
+          python3 - <<'PY'
+          import re, pathlib
+          attr = 'unsafe_ignore_missing_latest_api'
+          count = 0
+          for f in pathlib.Path('.').rglob('*.bp'):
+              try:
+                  txt = f.read_text(errors='replace')
+              except Exception:
+                  continue
+              orig = txt
+              i = 0; n = len(txt)
+              blocks = []
+              while i < n:
+                  m = re.match(r'[ \t]*([A-Za-z_]\w*)\s*\{', txt[i:])
+                  if not m:
+                      i += 1; continue
+                  brace = i + txt[i:].index('{')
+                  depth = 0; j = brace
+                  while j < n:
+                      if txt[j] == '{': depth += 1
+                      elif txt[j] == '}':
+                          depth -= 1
+                          if depth == 0: break
+                      j += 1
+                  blocks.append((i, j + 1)); i = j + 1
+              for s, e in blocks:
+                  block = txt[s:e]
+                  nm = re.search(r'name:\s*"([^"]+)"', block)
+                  if nm and re.search(r'\.module\..*\.api$', nm.group(1)) and attr not in block:
+                      ins = block.index('{') + 1
+                      newblock = block[:ins] + '\n    ' + attr + ': true,' + block[ins:]
+                      txt = txt.replace(block, newblock, 1)
+              if txt != orig:
+                  f.write_text(txt)
+                  count += 1
+                  print('patched', f)
+          print('total bp patched:', count)
+          PY
+
       - name: Lunch and build recoveryimage
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
