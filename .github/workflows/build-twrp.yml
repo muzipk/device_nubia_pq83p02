@@ -88,6 +88,14 @@ jobs:
 
           # 完整匹配单行自闭合与多行（含 linkfile）project，避免只删开始标签导致配对错位
           xml = re.sub(r'<project\b[^>]*/>|<project\b[^>]*>.*?</project>', drop, xml)
+
+          # 同步删除指向已移除项目的 remove-project（否则 repo 报 "specifies non-existent project"）
+          kept_names = set(re.search(r'name="([^"]+)"', b).group(1)
+                           for b in re.findall(r'<project\b[^>]*/>|<project\b[^>]*>.*?</project>', xml, re.S)
+                           if re.search(r'name="([^"]+)"', b))
+          xml = re.sub(r'\s*<remove-project name="([^"]+)"\s*/>',
+                       lambda m: '' if m.group(1) not in kept_names else m.group(0), xml)
+
           p.write_text(xml, encoding='utf-8')
           left = len(re.findall(r'<project ', xml))
           print(f'manifest trimmed, projects left: {left}')
