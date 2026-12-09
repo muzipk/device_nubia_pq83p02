@@ -221,7 +221,9 @@ jobs:
           python3 - <<'PY'
           import re, pathlib
           attr = 'unsafe_ignore_missing_latest_api'
-          SDK_TYPES = ('java_sdk_library', 'java_sdk_library_import')
+          # 仅源码 java_sdk_library 接受 impl_library_visibility / unsafe_ignore_missing_latest_api
+          # 等属性；java_sdk_library_import（module_sdk 预built）不接受，注入会报 unrecognized property。
+          SDK_TYPES = ('java_sdk_library',)
 
           def blocks(txt):
               i = 0; n = len(txt)
