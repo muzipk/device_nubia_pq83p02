@@ -308,6 +308,8 @@ jobs:
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
         run: |
+          # 诊断步骤只采集信息，不允许任何命令非零退出阻断后续编译（head/SIGPIPE、缺文件等）。
+          set +e
           # 诊断：定位 framework stubs from-text 变体 panic 时 ApiFile 解析为 nil 的来源。
           # 收集关键 API txt 落盘情况、保留仓清单、关键 mainline/sdk 快照目录、相关 bp 副本。
           # 注意：诊断产物必须放在 out/ 下；soong 会扫描源码树内所有 Android.bp，把副本留在源码树
