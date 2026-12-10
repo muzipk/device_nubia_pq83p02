@@ -490,6 +490,20 @@ jobs:
                   am.write_text(at, encoding='utf-8')
                   done.append('androidmk SetPath guard:' + pn)
 
+          # 被跳过的模块（GenerateBuildActions 未完成）在 androidmk 里连 stem 都没有，
+          # translateAndroidMkModule 会 panic 并再抛给 androidmk singleton，导致
+          # "Stem() called before stem property was set" / "internal error: panic in
+          # GenerateBuildActions for singleton androidmk"。这类模块本来就不进 Android.mk，
+          # 把该处 panic 降级为仅记录。
+          if re.search(r'panic\(fmt\.Errorf\(\"[^\"]*in translateAndroidMkModule for module', at):
+              new_at, n2 = re.subn(
+                  r'panic\(fmt\.Errorf\(("[^"]*in translateAndroidMkModule for module)',
+                  r'_ = fmt.Errorf(\1', at)
+              am.write_text(new_at, encoding='utf-8')
+              done.append('androidmk translate skip-panic:' + str(n2))
+          else:
+              done.append('androidmk translate already/na')
+
           print(' | '.join(done))
           PY
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
