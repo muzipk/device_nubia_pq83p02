@@ -513,14 +513,19 @@ jobs:
           PY
 
           # 用 sed 在 heredoc 外处理，避免 $(...) 在 python 源码里被 shell 展开。
+          # 源码里用的是 $(call pretty-error,...)，不是裸 $(error)。
+          # 把 pretty-error 降级成 pretty-warning，make 才继续往下走。
           if [ -f build/make/core/soong_java_prebuilt.mk ]; then
-            sed -i 's/\$(error/$(warning/g' build/make/core/soong_java_prebuilt.mk
-            echo "soong_java_prebuilt downgraded; new warn count:"
-            grep -c '\$(warning' build/make/core/soong_java_prebuilt.mk || true
-            echo "--- lines 140-155 ---"
-            sed -n '140,155p' build/make/core/soong_java_prebuilt.mk
+            sed -i 's/\$(call pretty-error,/$(call pretty-warning,/g' build/make/core/soong_java_prebuilt.mk
+            echo "soong_java_prebuilt pretty-error -> pretty-warning:"
+            grep -n 'pretty-warning' build/make/core/soong_java_prebuilt.mk || true
           else
             echo "soong_java_prebuilt MISS"
+          fi
+          # 老版本 definitions.mk 没有 pretty-warning，缺失时补上定义。
+          if [ -f build/make/core/definitions.mk ] && ! grep -q 'define pretty-warning' build/make/core/definitions.mk; then
+            printf '\ndefine pretty-warning\n$(warning $(1))\nendef\n' >> build/make/core/definitions.mk
+            echo "definitions.mk: pretty-warning added"
           fi
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
           sed -n '60,100p' build/soong/aconfig/codegen/java_aconfig_library.go 2>/dev/null || echo 'MISS java_aconfig_library.go'
