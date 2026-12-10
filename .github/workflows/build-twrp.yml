@@ -339,6 +339,15 @@ jobs:
             grep -rl 'stubs_current' frameworks/base libcore 2>/dev/null;
             echo; echo "### full repo list";
             repo list 2>/dev/null;
+            echo; echo "### RuntimeI18n tree (art/i18n stubs chain)";
+            ls -R packages/modules/RuntimeI18n 2>&1 | head -60;
+            echo; echo "### RuntimeI18n bp module names";
+            grep -rn 'name:' packages/modules/RuntimeI18n --include=*.bp 2>/dev/null | head -40;
+            echo; echo "### locate i18n.module.intra / notices-for-stubs defs";
+            grep -rln 'i18n.module.intra.core.api' --include=*.bp . 2>/dev/null | grep -v '/out/';
+            grep -rln 'notices-for-stubs-jar' --include=*.bp . 2>/dev/null | grep -v '/out/';
+            echo; echo "### art module + intra core api bp names (libcore/art)";
+            grep -rn 'name: "i18n.module.intra.core.api' . 2>/dev/null | grep -v '/out/' | head;
           } > out/diag/diag.txt 2>&1
           # 保留相关 bp 副本，便于离线核对模块定义与 api_file 引用（放 out/ 下，避免被 soong 扫描）
           mkdir -p out/diag/bp
