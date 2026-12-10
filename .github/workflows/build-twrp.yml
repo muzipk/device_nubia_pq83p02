@@ -471,6 +471,25 @@ jobs:
               else:
                   done.append('context.go errs PATTERN MISS')
 
+          # 被跳过的模块（panic/PropertyError 降级）输出为 nil，androidmk singleton
+          # 在 AndroidMkEntries.SetPath 里对 nil path 直接 panic，导致
+          # "internal error: panic in GenerateBuildActions for singleton androidmk"。
+          # 这类模块本来就不进 Android.mk，SetPath 遇到 nil 直接忽略即可。
+          am = pathlib.Path('build/soong/android/androidmk.go')
+          at = am.read_text(encoding='utf-8')
+          if 'meta: nil-path-guard' in at:
+              done.append('androidmk.go already')
+          else:
+              m2 = re.search(r'func \(\w+ \*AndroidMkEntries\) SetPath\(([^)]*)\) \{\n', at)
+              if not m2:
+                  done.append('androidmk SetPath SIGNATURE MISS')
+              else:
+                  pn = m2.group(1).split(',')[-1].strip().split()[0]
+                  ins2 = '\t// meta: nil-path-guard\n\tif ' + pn + ' == nil {\n\t\treturn\n\t}\n'
+                  at = at[:m2.end()] + ins2 + at[m2.end():]
+                  am.write_text(at, encoding='utf-8')
+                  done.append('androidmk SetPath guard:' + pn)
+
           print(' | '.join(done))
           PY
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
