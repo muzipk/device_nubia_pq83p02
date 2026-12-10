@@ -1,5 +1,6 @@
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
-$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
+# full_base.mk 已移除：recovery 镜像不需要整套系统 framework 包集，
+# 它会触发 soong 解析全量 framework 桩库（裁剪树链不全时 from-text panic）。
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/twrp.fstab:recovery/root/twrp.fstab
