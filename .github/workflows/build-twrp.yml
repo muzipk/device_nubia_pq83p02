@@ -362,18 +362,22 @@ jobs:
 
           rb = pathlib.Path('build/soong/android/rule_builder.go')
           t = rb.read_text(encoding='utf-8')
-          if 'meta: nil-input-guard' in t:
-              done.append('rule_builder already')
+          # 清掉可能存在的旧守卫（含上一版误用类型名的）
+          t2 = re.sub(r'\t// meta: nil-input-guard\n\tif [A-Za-z_][A-Za-z0-9_]* == nil \{\n\t\treturn c\n\t\}\n', '', t)
+          if t2 != t:
+              done.append('old guard removed')
+              t = t2
+          sig = re.search(r'func \(c \*RuleBuilderCommand\) FlagWithInput\(([^)]*)\) \*RuleBuilderCommand \{\n', t)
+          if not sig:
+              done.append('rule_builder SIGNATURE MISS')
           else:
-              m = re.search(r'func \(c \*RuleBuilderCommand\) FlagWithInput\(([^)]*)\) \*RuleBuilderCommand \{\n', t)
-              if not m:
-                  done.append('rule_builder SIGNATURE MISS')
-              else:
-                  pname = m.group(1).split(',')[-1].split()[-1]
-                  ins = '\t// meta: nil-input-guard\n\tif ' + pname + ' == nil {\n\t\treturn c\n\t}\n'
-                  t = t[:m.end()] + ins + t[m.end():]
-                  rb.write_text(t, encoding='utf-8')
-                  done.append('rule_builder patched:' + pname)
+              # 最后一个形如 "input Path" 的参数，参数名是第一个词
+              last = sig.group(1).split(',')[-1].strip()
+              pname = last.split()[0]
+              ins = '\t// meta: nil-input-guard\n\tif ' + pname + ' == nil {\n\t\treturn c\n\t}\n'
+              t = t[:sig.end()] + ins + t[sig.end():]
+              rb.write_text(t, encoding='utf-8')
+              done.append('rule_builder patched:' + pname)
 
           print(' | '.join(done))
           PY
