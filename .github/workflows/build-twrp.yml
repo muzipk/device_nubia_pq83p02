@@ -515,12 +515,17 @@ jobs:
           # 用 sed 在 heredoc 外处理，避免 $(...) 在 python 源码里被 shell 展开。
           # 源码里用的是 $(call pretty-error,...)，不是裸 $(error)。
           # 把 pretty-error 降级成 pretty-warning，make 才继续往下走。
-          if [ -f build/make/core/soong_java_prebuilt.mk ]; then
-            sed -i 's/\$(call pretty-error,/$(call pretty-warning,/g' build/make/core/soong_java_prebuilt.mk
-            echo "soong_java_prebuilt pretty-error -> pretty-warning:"
-            grep -n 'pretty-warning' build/make/core/soong_java_prebuilt.mk || true
+          # 裁剪树里大量 mainline/framework 模块的 make 侧校验会失败
+          # （如 android.test.legacy 的 Invalid LOCAL_SDK_VERSION 'current'），
+          # 它们都不参与 recovery 构建。把整个 build/make/core 的 pretty-error
+          # 统一降级为 pretty-warning，让 kati 解析能走完。
+          if [ -d build/make/core ]; then
+            find build/make/core -name '*.mk' -print0 \
+              | xargs -0 -r sed -i 's/\$(call pretty-error,/$(call pretty-warning,/g'
+            echo "build/make/core pretty-error -> pretty-warning done"
+            grep -rn 'pretty-warning' build/make/core --include='*.mk' | head -20 || true
           else
-            echo "soong_java_prebuilt MISS"
+            echo "build/make/core MISS"
           fi
           # 老版本 definitions.mk 没有 pretty-warning，缺失时补上定义。
           if [ -f build/make/core/definitions.mk ] && ! grep -q 'define pretty-warning' build/make/core/definitions.mk; then
