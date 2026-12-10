@@ -531,13 +531,18 @@ jobs:
           # LOCAL_MODULE_PATH 解析为空而报
           # 'compatibility.mk:85: error: writing to readonly directory: "/lib64/libbase.so"'。
           # 这类模块不参与 recovery，todo: 该处裸 $(error 也降级为 warning。
-          for f in build/make/core/tasks/tools/compatibility.mk; do
-            if [ -f "$f" ]; then
-              sed -i 's/\$(error/$(warning/g' "$f"
-              echo "$f: bare \$(error -> \$(warning) done"
-              sed -n '80,90p' "$f"
-            fi
-          done
+          # "writing to readonly directory" 是 ckati 内建的写目录检查（不是 make 的
+          # $(error)，改 make 宏无效）。源头是 compatibility.mk 里为 tradefed test suite
+          # 生成 host 共享库拷贝规则，目标被算成 /lib64/libbase.so（裁剪树缺 SDK/产品变量）。
+          # recovery 不需要这些 test suite 兼容性拷贝，把该 if 条件直接置空。
+          f=build/make/core/tasks/tools/compatibility.mk
+          if [ -f "$f" ]; then
+            sed -i 's/\$(if \$(strip \$(host_shared_libs)),/$(if ,/' "$f"
+            echo "$f: host_shared_libs block disabled"
+            grep -n 'host_shared_libs' "$f" | head -5 || true
+          else
+            echo "compatibility.mk MISS"
+          fi
           # 老版本 definitions.mk 没有 pretty-warning，缺失时补上定义。
           if [ -f build/make/core/definitions.mk ] && ! grep -q 'define pretty-warning' build/make/core/definitions.mk; then
             printf '\ndefine pretty-warning\n$(warning $(1))\nendef\n' >> build/make/core/definitions.mk
