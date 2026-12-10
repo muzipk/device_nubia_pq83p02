@@ -144,6 +144,13 @@ jobs:
           )
           # bootclasspath 核心加密库源码（external/conscrypt），被 external 通用剔除规则误伤，必须恢复。
           RESTORE_EXTERNAL = ('external/conscrypt',)
+          # api.go 聚合桩库链依赖的 mainline 源码仓，被 remove-minimal.xml 二次剔除；
+          # 不恢复则 art/i18n 等 sdk_library 变体与 contribution 无法生成，from-text panic。
+          RESTORE_MODULES = (
+              'packages/modules/ArtPrebuilt',
+              'packages/modules/Virtualization',
+              'packages/modules/NetworkStack',
+          )
           # recovery 不需要、且其构建工具链（PDL 编译器/Rust/Python 生成器）在裁剪环境
           # 无法补齐的 mainline 模块；不同步其源码与对应 module_sdk 快照，避免 bp 解析报错。
           DROP_MODULES = (
@@ -162,7 +169,7 @@ jobs:
               groups = g.group(1) if g else ''
               path = re.search(r'path="([^"]+)"', tag)
               path = path.group(1) if path else ''
-              if path in RESTORE_SDK or path in RESTORE_EXTERNAL:
+              if path in RESTORE_SDK or path in RESTORE_EXTERNAL or path in RESTORE_MODULES:
                   return True
               if (path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or
                       path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API or
@@ -221,9 +228,11 @@ jobs:
 
           # 3) 清理 remove-project：白名单（RESTORE）仓强制恢复——直接删掉其 remove-project 条目，
           # 不被 remove-minimal.xml 二次剔除；其余只清理指向已不存在 project 的悬空条目。
-          RESTORE_VALUES = set(RESTORE_SDK) | set(RESTORE_EXTERNAL)
+          RESTORE_VALUES = set(RESTORE_SDK) | set(RESTORE_EXTERNAL) | set(RESTORE_MODULES)
           RESTORE_VALUES |= {pp.replace('prebuilts/module_sdk/', 'platform/prebuilts/module_sdk/')
                              for pp in RESTORE_SDK}
+          RESTORE_VALUES |= {mm.replace('packages/', 'platform/packages/')
+                             for mm in RESTORE_MODULES}
           def clean_remove(m):
               val = m.group(1)
               if val in RESTORE_VALUES:
