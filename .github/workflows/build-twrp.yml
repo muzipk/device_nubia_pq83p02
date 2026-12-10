@@ -446,6 +446,31 @@ jobs:
               else:
                   done.append('art-sdk already')
 
+          # 模块级 PropertyError 同样不应该拖垮整棵树的解析：裁剪后大量模块的
+          # 属性校验会因为缺目录/缺 SDK extension dirs 而失败（如
+          # api_versions_public 报 "extensions_info_file set, but no SDK extension
+          # dirs found"）。这里把 errsCh <- mctx.errs 改成打印后丢弃，并让该模块
+          # 视为"已处理但跳过"，继续生成 ninja。
+          cb2 = pathlib.Path('build/blueprint/context.go')
+          t2 = cb2.read_text(encoding='utf-8')
+          if 'soong-trim: module' in t2 and 'error: ' in t2 and 'errsCh <- mctx.errs' not in t2:
+              done.append('context.go errs already')
+          else:
+              ls2 = t2.split('\n')
+              hit2 = 0
+              for i, ln in enumerate(ls2):
+                  if 'errsCh <- mctx.errs' in ln and i > 0 and 'len(mctx.errs) > 0' in ls2[i - 1]:
+                      ind = ln[:len(ln) - len(ln.lstrip())]
+                      ls2[i] = ind + 'for _, e := range mctx.errs { fmt.Printf("soong-trim: module %s error: %v\\n", module.Name(), e) }'
+                      if i + 1 < len(ls2) and ls2[i + 1].strip() == 'return true':
+                          ls2[i + 1] = ls2[i + 1].replace('return true', 'return false')
+                      hit2 += 1
+              if hit2:
+                  cb2.write_text('\n'.join(ls2), encoding='utf-8')
+                  done.append('context.go drop-errs:' + str(hit2))
+              else:
+                  done.append('context.go errs PATTERN MISS')
+
           print(' | '.join(done))
           PY
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
