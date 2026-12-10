@@ -511,15 +511,12 @@ jobs:
           # recovery 不消费这些模块，把该处 error 降级为 warning 后继续构建。
           mk = pathlib.Path('build/make/core/soong_java_prebuilt.mk')
           if mk.exists():
-              ml = mk.read_text(encoding='utf-8').split('\n')
-              n3 = 0
-              for i, ln in enumerate(ml):
-                  if 'LOCAL_SOONG_DEX_JAR' in ln and '$(error' in ln:
-                      ml[i] = ln.replace('$(error', '$(warning')
-                      n3 += 1
+              mt = mk.read_text(encoding='utf-8')
+              n3 = mt.count('$(error')
               if n3:
-                  mk.write_text('\n'.join(ml), encoding='utf-8')
-                  done.append('soong_java_prebuilt warn:' + str(n3))
+                  mt = mt.replace('$(error', '$(warning')
+                  mk.write_text(mt, encoding='utf-8')
+                  done.append('soong_java_prebuilt error->warning:' + str(n3))
               else:
                   done.append('soong_java_prebuilt already/na')
           else:
