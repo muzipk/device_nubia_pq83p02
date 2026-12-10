@@ -159,6 +159,17 @@ jobs:
               'packages/modules/Bluetooth',
               'prebuilts/module_sdk/Bluetooth',
           )
+          # recovery 完全用不到的 frameworks 子仓必须整仓剔除。只保留一半会出现
+          # 「模块还在、但其 aconfig 声明/依赖仓已被裁掉」的半残状态，soong 生成
+          # build actions 时直接 panic（telecom_flags_core_java_lib 报
+          # 'Exactly one aconfig_declarations property required'）。
+          DROP_FRAMEWORKS = (
+              'frameworks/opt/',
+              'frameworks/ex/',
+              'frameworks/rs/',
+              'frameworks/multidex/',
+              'frameworks/wilhelm/',
+          )
           # 剔除的 prebuilts 大块前缀（NDK/SDK/模拟器/abi-dumps/module_sdk/vndk/qemu/bazel 等）
           DROP_PREBUILT_RE = re.compile(
               r'prebuilts/(ndk|sdk|tools|abi-dumps|module_sdk|vndk|qemu-kernel|android-emulator|'
@@ -173,6 +184,9 @@ jobs:
               path = path.group(1) if path else ''
               if path in RESTORE_SDK or path in RESTORE_EXTERNAL or path in RESTORE_MODULES:
                   return True
+              # 上述半残框架子仓整体不参与 soong 解析。
+              if path.startswith(DROP_FRAMEWORKS):
+                  return False
               if (path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or
                       path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API or
                       path in KEEP_TOOLS or
@@ -383,6 +397,10 @@ jobs:
 
           print(' | '.join(done))
           PY
+          echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
+          sed -n '60,100p' build/soong/aconfig/codegen/java_aconfig_library.go 2>/dev/null || echo 'MISS java_aconfig_library.go'
+          echo '### blueprint context.go panic sink (3380-3415)'
+          sed -n '3380,3415p' build/blueprint/context.go 2>/dev/null || echo 'MISS context.go'
 
       - name: Collect source tree diagnostics
         shell: bash
@@ -515,4 +533,3 @@ jobs:
           name: recovery-pq83p02
           path: device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
           if-no-files-found: error
-
