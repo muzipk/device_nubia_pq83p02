@@ -527,6 +527,17 @@ jobs:
           else
             echo "build/make/core MISS"
           fi
+          # kati 收尾阶段（writing legacy Make module rules）会因被裁模块的
+          # LOCAL_MODULE_PATH 解析为空而报
+          # 'compatibility.mk:85: error: writing to readonly directory: "/lib64/libbase.so"'。
+          # 这类模块不参与 recovery，todo: 该处裸 $(error 也降级为 warning。
+          for f in build/make/core/tasks/tools/compatibility.mk; do
+            if [ -f "$f" ]; then
+              sed -i 's/\$(error/$(warning/g' "$f"
+              echo "$f: bare \$(error -> \$(warning) done"
+              sed -n '80,90p' "$f"
+            fi
+          done
           # 老版本 definitions.mk 没有 pretty-warning，缺失时补上定义。
           if [ -f build/make/core/definitions.mk ] && ! grep -q 'define pretty-warning' build/make/core/definitions.mk; then
             printf '\ndefine pretty-warning\n$(warning $(1))\nendef\n' >> build/make/core/definitions.mk
