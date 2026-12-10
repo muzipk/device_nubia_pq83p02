@@ -354,6 +354,13 @@ jobs:
           cp frameworks/base/api/StubLibraries.bp out/diag/bp/ 2>/dev/null || true
           cp frameworks/base/core/api/Android.bp out/diag/bp/ 2>/dev/null || true
           cp libcore/JavaLibrary.bp out/diag/bp/ 2>/dev/null || true
+          cp external/icu/android_icu4j/Android.bp out/diag/bp/icu4j.bp 2>/dev/null || true
+          # 拷回 soong 源码与 api.go，离线读 ApiLibrary/ApiFile 逻辑与可用开关（放 out/ 不被扫描）
+          mkdir -p out/diag/soong
+          cp build/soong/java/java.go build/soong/java/sdk.go build/soong/java/droidstubs.go \
+             out/diag/soong/ 2>/dev/null || true
+          cp build/soong/android/config.go out/diag/soong/ 2>/dev/null || true
+          cp frameworks/base/api/api.go out/diag/soong/api.go 2>/dev/null || true
           # 静态核对：收集源码树所有 bp 定义的模块名，再核对 framework stubs bp 里被引用的
           # filegroup/defaults/libs 是否都有定义；列出"被引用但未定义"的模块，定位裁剪缺失环。
           python3 - <<'PY'
@@ -365,7 +372,7 @@ jobs:
               except: continue
               for m in re.findall(r'name:\s*"([^"]+)"', t): defined.add(m)
           refs=set()
-          keys=('libs','static_libs','defaults','api_contributions','srcs','system_modules','java_sdk_libs')
+          keys=('libs','static_libs','defaults','api_contributions','system_modules','java_sdk_libs')
           for f in pathlib.Path('.').rglob('*.bp'):
               if str(f).startswith('out/'): continue
               try: t=f.read_text(errors='replace')
