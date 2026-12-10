@@ -195,6 +195,15 @@ jobs:
               return path.startswith(KEEP_TOP) or path in ('bionic', 'art', 'dalvik',
                                                            'libcore', 'libnativehelper')
 
+          # 0) 落盘裁剪前的全部原始 project path，便于离线对照被裁的 mainline 仓
+          import os
+          os.makedirs('out/diag', exist_ok=True)
+          with open('out/diag/manifest_projects.txt', 'w') as mp:
+              for f in base.rglob('*.xml'):
+                  for b in re.findall(PROJ, f.read_text(encoding='utf-8'), re.S):
+                      n = re.search(r'path="([^"]+)"', b)
+                      if n: mp.write(n.group(1) + '\n')
+
           # 1) 先裁剪 default.xml 里的 project（twrp-default.xml 不参与通用剔除）
           p = base / 'default.xml'
           xml = p.read_text(encoding='utf-8')
