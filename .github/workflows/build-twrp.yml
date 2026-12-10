@@ -365,19 +365,32 @@ jobs:
               except: continue
               for m in re.findall(r'name:\s*"([^"]+)"', t): defined.add(m)
           refs=set()
-          for f in [pathlib.Path('frameworks/base/api/StubLibraries.bp'),
-                    pathlib.Path('frameworks/base/core/api/Android.bp')]:
-              if f.exists():
-                  t=f.read_text(errors='replace')
-                  for key in ('libs','static_libs','defaults','api_contributions','srcs'):
-                      for block in re.findall(key+r':\s*\[(.*?)\]', t, re.S):
-                          for n in re.findall(r'"([^"]+)"', block): refs.add(n)
+          keys=('libs','static_libs','defaults','api_contributions','srcs','system_modules','java_sdk_libs')
+          for f in pathlib.Path('.').rglob('*.bp'):
+              if str(f).startswith('out/'): continue
+              try: t=f.read_text(errors='replace')
+              except: continue
+              for key in keys:
+                  for block in re.findall(key+r':\s*\[(.*?)\]', t, re.S):
+                      for n in re.findall(r'"([^"]+)"', block): refs.add(n)
           miss=sorted(r for r in refs if not r.startswith(':') and r not in defined
                       and not r.endswith('.api.contribution'))
           print('### bp referenced-but-undefined modules')
           for m in miss: print('MISS', m)
           print('### count defined:', len(defined), 'refs:', len(refs), 'miss:', len(miss))
+          # dump droidstubs classpath 默认依赖块（module-classpath-stubs-defaults），
+          # 定位 all-modules-*/art/i18n 聚合桩库缺失环。
+          print('### module-classpath-stubs-defaults block')
+          for f in pathlib.Path('.').rglob('*.bp'):
+              if str(f).startswith('out/'): continue
+              t=f.read_text(errors='replace')
+              i=t.find('name: "module-classpath-stubs-defaults"')
+              if i>=0:
+                  s=t.rfind('\njava_defaults',0,i); e=t.find('}',i)
+                  print(t[s:e+1])
           PY
+          # 拷贝 mainline/icu 相关 bp 副本，便于离线核对（放 out/ 避免被 soong 扫描）
+          cp external/icu/android_icu4j/Android.bp out/diag/bp/icu4j.bp 2>/dev/null || true
           echo "### key bp / source files on disk"
           ls -l frameworks/base/core/api/Android.bp frameworks/base/api/Android.bp \
              frameworks/base/api/StubLibraries.bp tools/metalava/Android.bp 2>&1
