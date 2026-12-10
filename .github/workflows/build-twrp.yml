@@ -509,21 +509,19 @@ jobs:
           # kati 在 soong_java_prebuilt.mk 里报
           # "Installable device module must have LOCAL_SOONG_DEX_JAR set" 并 $(error) 退出。
           # recovery 不消费这些模块，把该处 error 降级为 warning 后继续构建。
-          mk = pathlib.Path('build/make/core/soong_java_prebuilt.mk')
-          if mk.exists():
-              mt = mk.read_text(encoding='utf-8')
-              n3 = mt.count('$(error')
-              if n3:
-                  mt = mt.replace('$(error', '$(warning')
-                  mk.write_text(mt, encoding='utf-8')
-                  done.append('soong_java_prebuilt error->warning:' + str(n3))
-              else:
-                  done.append('soong_java_prebuilt already/na')
-          else:
-              done.append('soong_java_prebuilt MISS')
-
           print(' | '.join(done))
           PY
+
+          # 用 sed 在 heredoc 外处理，避免 $(...) 在 python 源码里被 shell 展开。
+          if [ -f build/make/core/soong_java_prebuilt.mk ]; then
+            sed -i 's/\$(error/$(warning/g' build/make/core/soong_java_prebuilt.mk
+            echo "soong_java_prebuilt downgraded; new warn count:"
+            grep -c '\$(warning' build/make/core/soong_java_prebuilt.mk || true
+            echo "--- lines 140-155 ---"
+            sed -n '140,155p' build/make/core/soong_java_prebuilt.mk
+          else
+            echo "soong_java_prebuilt MISS"
+          fi
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
           sed -n '60,100p' build/soong/aconfig/codegen/java_aconfig_library.go 2>/dev/null || echo 'MISS java_aconfig_library.go'
           echo '### blueprint context.go panic sink (3380-3415)'
