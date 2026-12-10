@@ -338,6 +338,30 @@ jobs:
           cp frameworks/base/api/StubLibraries.bp out/diag/bp/ 2>/dev/null || true
           cp frameworks/base/core/api/Android.bp out/diag/bp/ 2>/dev/null || true
           cp libcore/JavaLibrary.bp out/diag/bp/ 2>/dev/null || true
+          # 静态核对：收集源码树所有 bp 定义的模块名，再核对 framework stubs bp 里被引用的
+          # filegroup/defaults/libs 是否都有定义；列出"被引用但未定义"的模块，定位裁剪缺失环。
+          python3 - <<'PY'
+          import re, pathlib
+          defined=set()
+          for f in pathlib.Path('.').rglob('*.bp'):
+              if str(f).startswith('out/'): continue
+              try: t=f.read_text(errors='replace')
+              except: continue
+              for m in re.findall(r'name:\s*"([^"]+)"', t): defined.add(m)
+          refs=set()
+          for f in [pathlib.Path('frameworks/base/api/StubLibraries.bp'),
+                    pathlib.Path('frameworks/base/core/api/Android.bp')]:
+              if f.exists():
+                  t=f.read_text(errors='replace')
+                  for key in ('libs','static_libs','defaults','api_contributions','srcs'):
+                      for block in re.findall(key+r':\s*\[(.*?)\]', t, re.S):
+                          for n in re.findall(r'"([^"]+)"', block): refs.add(n)
+          miss=sorted(r for r in refs if not r.startswith(':') and r not in defined
+                      and not r.endswith('.api.contribution'))
+          print('### bp referenced-but-undefined modules')
+          for m in miss: print('MISS', m)
+          print('### count defined:', len(defined), 'refs:', len(refs), 'miss:', len(miss))
+          PY
           echo "=== diag.txt ==="
           cat out/diag/diag.txt
 
