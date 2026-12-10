@@ -115,6 +115,10 @@ jobs:
           KEEP_TOOLCHAIN = (
               'toolchain/pgo-profiles',
           )
+          # droidstubs / framework stubs 链硬依赖：metalava 仓提供 stub-annotations、
+          # private-stub-annotations-jar 与 metalava 编译器；裁剪后 framework from-text
+          # ApiLibrary 收集不到 contribution ApiFile 而 panic。必须保留。
+          KEEP_TOOLS = ('tools/metalava',)
           # art/module 的 API 兼容跟踪 latest filegroup（prebuilt_apis 生成）来源，被 packages/ 与
           # module_sdk 剔除规则误伤，必须显式补回。
           KEEP_PREBUILT_API = (
@@ -162,6 +166,7 @@ jobs:
                   return True
               if (path in KEEP_TWRP or path in KEEP_BUILD or path in KEEP_PREBUILT_TOOLCHAIN or
                       path in KEEP_EXTERNAL or path in KEEP_TOOLCHAIN or path in KEEP_PREBUILT_API or
+                      path in KEEP_TOOLS or
                       # mainline 模块及其 SDK 快照：frameworks/av、frameworks/base 等保留树的
                       # classpath_fragment 会引用这些模块成员；裁剪后 soong 解析成员依赖为 nil 直接 panic。
                       # 对齐官方 pdk 组保留 packages/modules 与 prebuilts/module_sdk。
@@ -362,6 +367,13 @@ jobs:
           for m in miss: print('MISS', m)
           print('### count defined:', len(defined), 'refs:', len(refs), 'miss:', len(miss))
           PY
+          echo "### key bp / source files on disk"
+          ls -l frameworks/base/core/api/Android.bp frameworks/base/api/Android.bp \
+             frameworks/base/api/StubLibraries.bp tools/metalava/Android.bp 2>&1
+          echo "### out/soong residue"
+          find out/soong -maxdepth 2 -type f 2>/dev/null | head -30
+          echo "### out/.module_paths"
+          ls -l out/.module_paths/ 2>&1
           echo "=== diag.txt ==="
           cat out/diag/diag.txt
 
