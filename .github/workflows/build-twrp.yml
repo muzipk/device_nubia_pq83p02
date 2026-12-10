@@ -432,6 +432,20 @@ jobs:
               else:
                   done.append('context.go PATTERN MISS')
 
+          # art/build/sdk 定义 art module SDK 导出，引用了被裁掉的 external/okhttp、
+          # external/apache-harmony 等测试模块。sdk 的属性校验不受
+          # ALLOW_MISSING_DEPENDENCIES 影响，直接报 "is not valid in property
+          # java_libs / java_tests"。recovery 构建与 art module SDK 导出无关，清空该 bp。
+          asdk = pathlib.Path('art/build/sdk/Android.bp')
+          if asdk.exists():
+              old = asdk.read_text(encoding='utf-8')
+              if 'trimmed-by-twrp' not in old:
+                  asdk.write_text('// trimmed-by-twrp: art module SDK exports reference trimmed external test deps\n',
+                                  encoding='utf-8')
+                  done.append('art-sdk emptied:' + str(len(old)))
+              else:
+                  done.append('art-sdk already')
+
           print(' | '.join(done))
           PY
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
