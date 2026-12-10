@@ -496,9 +496,10 @@ jobs:
           # GenerateBuildActions for singleton androidmk"。这类模块本来就不进 Android.mk，
           # 把该处 panic 降级为仅记录。
           if re.search(r'panic\(fmt\.Errorf\(\"[^\"]*in translateAndroidMkModule for module', at):
+              # 用 "_ = (fmt.Errorf(..." 保持括号平衡，避免生成语法错误
               new_at, n2 = re.subn(
                   r'panic\(fmt\.Errorf\(("[^"]*in translateAndroidMkModule for module)',
-                  r'_ = fmt.Errorf(\1', at)
+                  r'_ = (fmt.Errorf(\1', at)
               am.write_text(new_at, encoding='utf-8')
               done.append('androidmk translate skip-panic:' + str(n2))
           else:
