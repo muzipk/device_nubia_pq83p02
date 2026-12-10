@@ -395,6 +395,37 @@ jobs:
               rb.write_text(t, encoding='utf-8')
               done.append('rule_builder patched:' + pname)
 
+          # 裁剪树里存在"模块还在、其 aconfig 声明/依赖仓已被裁掉"的半残模块，
+          # soong 生成 build actions 时在模块级 hard panic（如
+          # telecom_flags_core_java_lib / telephony_flags_core_java_lib 报
+          # "Exactly one aconfig_declarations property required"），直接中断 ninja 生成。
+          # recovery 不消费这些模块，这里把 blueprint 的模块级 panic 降级为"跳过该模块"：
+          # 清空该模块的 errs，不向 errsCh 投递错误。
+          cb = pathlib.Path('build/blueprint/context.go')
+          t = cb.read_text(encoding='utf-8')
+          if 'soong-trim: module panicked' in t:
+              done.append('context.go already')
+          else:
+              ls = t.split('\n')
+              hit = 0
+              for i, ln in enumerate(ls):
+                  if 'GenerateBuildActions for %s' in ln and 'fmt.Sprintf' in ln:
+                      ind = ln[:len(ln) - len(ln.lstrip())]
+                      for j in range(i, min(i + 10, len(ls))):
+                          if 'mctx.error(err)' in ls[j]:
+                              ls[j] = ls[j].split('mctx.error')[0] + '_ = err'
+                              hit += 1
+                          elif 'mctx.error(newPanicErrorf' in ls[j]:
+                              ls[j] = ls[j].split('mctx.error')[0] + 'mctx.errs = nil'
+                              hit += 1
+                      ls.insert(i, ind + 'fmt.Printf("soong-trim: module panicked in GenerateBuildActions, skipped: %v\\n", r)')
+                      break
+              if hit:
+                  cb.write_text('\n'.join(ls), encoding='utf-8')
+                  done.append('context.go skip-panic:' + str(hit))
+              else:
+                  done.append('context.go PATTERN MISS')
+
           print(' | '.join(done))
           PY
           echo '### soong aconfig codegen (java_aconfig_library.go 60-100)'
