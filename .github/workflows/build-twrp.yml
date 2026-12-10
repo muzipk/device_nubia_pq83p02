@@ -146,9 +146,11 @@ jobs:
           RESTORE_EXTERNAL = ('external/conscrypt',)
           # api.go 聚合桩库链依赖的 mainline 源码仓，被 remove-minimal.xml 二次剔除；
           # 不恢复则 art/i18n 等 sdk_library 变体与 contribution 无法生成，from-text panic。
+          # 注意：Virtualization 必须保持剔除。其 microdroid 模块依赖 :microdroid_sign_key，
+          # 该签名密钥文件不在裁剪树内，soong 会 panic
+          # "produced no files, expected exactly one"，而 recovery 完全不需要 microdroid。
           RESTORE_MODULES = (
               'packages/modules/ArtPrebuilt',
-              'packages/modules/Virtualization',
               'packages/modules/NetworkStack',
           )
           # recovery 不需要、且其构建工具链（PDL 编译器/Rust/Python 生成器）在裁剪环境
