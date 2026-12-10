@@ -322,6 +322,40 @@ jobs:
           print('total bp patched:', count)
           PY
 
+      - name: Patch soong ApiLibrary nil api-file guard
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
+        run: |
+          # 裁剪树里部分 mainline/framework API contribution 的 Api_file 为空，
+          # soong 对其取源码路径得到 nil path，metalavaStubCmd 的 FlagWithInput 触发
+          # "rule_builder paths cannot be nil" panic，ninja 文件根本生成不出来。
+          # recovery 不消费这些 framework 桩库，这里给 ApiLibrary 加 nil 守卫：跳过空
+          # contribution，其余签名 txt 照常参与 metalava 生成。
+          python3 - <<'PY'
+          import pathlib, sys
+          p = pathlib.Path('build/soong/java/java.go')
+          s = p.read_text(encoding='utf-8')
+          if 'srcFileInfo.ApiFile == nil' in s:
+              print('already patched')
+              sys.exit(0)
+          out = []
+          hit = False
+          for ln in s.split('\n'):
+              if 'android.PathForSource(ctx, srcFileInfo.ApiFile.String())' in ln:
+                  ind = ln[:len(ln) - len(ln.lstrip())]
+                  out.append(ind + 'if srcFileInfo.ApiFile == nil {')
+                  out.append(ind + '\tcontinue')
+                  out.append(ind + '}')
+                  out.append(ln)
+                  hit = True
+              else:
+                  out.append(ln)
+          if not hit:
+              print('PATTERN NOT FOUND in java.go'); sys.exit(1)
+          p.write_text('\n'.join(out), encoding='utf-8')
+          print('patched java.go ApiLibrary nil api-file guard')
+          PY
+
       - name: Collect source tree diagnostics
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
@@ -453,3 +487,4 @@ jobs:
           name: recovery-pq83p02
           path: device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
           if-no-files-found: error
+
