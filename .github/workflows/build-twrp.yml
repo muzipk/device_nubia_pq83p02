@@ -110,6 +110,12 @@ jobs:
               'external/exoplayer',
               # frameworks/native/libs/ultrahdr 引用其 adobe HDR gain-map license 模块。
               'external/libultrahdr',
+              # mainline Connectivity/NetworkStack 的 java 模块声明了 errorprone 属性，
+              # soong 要求 error_prone 模块存在，否则报
+              # "cannot build with Error Prone, missing external/error_prone?"。
+              'external/error_prone',
+              # error_prone 的 java_import 依赖 guava 提供注释类。
+              'external/guava',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
