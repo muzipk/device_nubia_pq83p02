@@ -164,6 +164,16 @@ jobs:
               'external/squashfs-tools', 'external/jsoncpp',
               # libprotobuf（full，非 lite）依赖 abseil-cpp；libapexsupport.ffi 明确需要它。
               'external/abseil-cpp', 'external/libprotobuf-mutator',
+              # 依据 make recovery -k 汇总的完整缺失清单一次性补齐（TWRP 主体链）：
+              #   libguitwrp/libminuitwrp -> freetype + libdrm
+              #   libtwrpinstall/libaosprecovery/libvintf -> tinyxml2
+              #   libadbd/minadbd -> libmdnssd ; libvold -> libscrypt
+              #   libselinux -> libpcre2（仓名 external/pcre）; update_engine_sideload -> xz/bsdiff/puffin/event/modp_b64/libbrillo
+              'external/tinyxml2', 'external/libdrm', 'external/freetype',
+              'external/mdnsresponder', 'external/scrypt', 'external/pcre',
+              'external/libevent', 'external/bsdiff', 'external/puffin',
+              'external/xz-embedded', 'external/modp_b64', 'external/libbrillo',
+              'system/update_engine',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
@@ -263,6 +273,9 @@ jobs:
               # 若先判定剔除会把 prebuilts/gcc（host glibc sysroot，features.h 来源）
               # 和 prebuilts/clang-tools 无条件删掉，导致 linux_glibc 编译失败。
               if path.startswith(KEEP_PREBUILTS):
+                  return True
+              # libunwindstack 链接 librustc_demangle_static，该模块来自 external/rust/crates/*
+              if path.startswith('external/rust/crates'):
                   return True
               if DROP_PREBUILT_RE.match(path):
                   return False
