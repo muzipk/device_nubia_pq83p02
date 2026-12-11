@@ -116,6 +116,11 @@ jobs:
               'external/error_prone',
               # error_prone 的 java_import 依赖 guava 提供注释类。
               'external/guava',
+              # vendor_boot 需要 recovery_sepolicy.cil，其依赖 host 工具 checkpolicy
+              # （external/selinux/checkpolicy），由 system/sepolicy 引用。
+              # 缺失时报：ninja: 'out/host/linux-x86/bin/checkpolicy', needed by
+              # '.../recovery_sepolicy.cil', missing and no known rule to make it
+              'external/selinux',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
