@@ -136,6 +136,11 @@ jobs:
               # "ninja: .../libprotobuf-cpp-lite.so.toc, needed by .../LINKED/recovery,
               #  missing and no known rule to make it"。
               'external/protobuf',
+              # TWRP recovery 链接链：libtwrpdigest -> libcrypto(boringssl)；
+              # 文件系统工具与 shell 工具也由 recovery 直接引用。
+              'external/boringssl', 'external/bzip2', 'external/e2fsprogs',
+              'external/f2fs-tools', 'external/toybox', 'external/lzma',
+              'external/one-true-awk',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
