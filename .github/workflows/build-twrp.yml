@@ -748,8 +748,10 @@ jobs:
           # recovery 二进制带进 ramdisk；避免 make recovery 失败后同 out 目录状态污染。
           echo "=== pre-build vendorbootimage ==="
           make vendorbootimage -j4 || echo "PRE_VENDORBOOT_RC=$?"
-          echo "=== make recovery ==="
-          make recovery -j4 || echo "MAKE_RECOVERY_RC=$?"
+          echo "=== make recovery (keep-going: 一次暴露全部缺失) ==="
+          make recovery -j4 -k 2>&1 | tee /tmp/recovery_build.log | tail -40
+          grep -oE 'module [A-Za-z0-9_.-]+ missing dependencies: .*' /tmp/recovery_build.log | sort -u | tee out/diag/missing_deps.txt || true
+          grep -oE "ninja: '[^']+', needed by" /tmp/recovery_build.log | sort -u | tee -a out/diag/missing_deps.txt || true
           echo "=== rebuild vendorbootimage (with recovery binary) ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== images after build ==="
