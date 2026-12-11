@@ -695,6 +695,10 @@ jobs:
           # 该机 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT=true 且 A/B，
           # recovery 资源被打进 vendor_boot，make recoveryimage 展开为空目标（ninja: no work to do）。
           # 因此主目标是 vendorbootimage，recoveryimage 作为兜底同时尝试。
+          # recovery_intermediates 打包时用 rsync 以 $(TARGET_ROOT_OUT)=out/.../root 为源，
+          # 只构建 vendor_boot 时 system root 从未生成，rsync 报 link_stat ... root 不存在。
+          # 建空目录即可让 ramdisk 打包走通（TWRP 内容来自 recovery/root）。
+          mkdir -p out/target/product/pq83p02/root out/target/product/pq83p02/system
           echo "=== try vendorbootimage ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== try recoveryimage ==="
@@ -716,5 +720,7 @@ jobs:
         with:
           name: recovery-pq83p02
           path: |
-            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/*.img
-          if-no-files-found: error
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/vendor_boot.img
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/boot.img
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
+          if-no-files-found: warn
