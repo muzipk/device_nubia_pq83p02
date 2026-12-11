@@ -155,6 +155,9 @@ jobs:
               'external/fec',
               # aidl-cpp 等 host 工具缺 libgtest/libgtest_prod_headers（external/googletest）。
               'external/googletest',
+              # libsquashfs_utils（recovery 读 squashfs）缺 squashfs-tools 仓的模块；
+              # hidl-gen 缺 libjsoncpp（external/jsoncpp）。
+              'external/squashfs-tools', 'external/jsoncpp',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
