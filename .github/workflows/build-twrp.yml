@@ -174,6 +174,11 @@ jobs:
               'external/libevent', 'external/bsdiff', 'external/puffin',
               'external/xz-embedded', 'external/modp_b64', 'external/libbrillo',
               'system/update_engine',
+              # libpuffpatch 链接 libzucchini。
+              'external/zucchini',
+              # assemble_vintf 的 vts 测试静态库与 xsdc 的 commons-cli 都在 test/vts 系，
+              # 仅 host 工具需要，保留最小集合。
+              'test/vts-testcase/hal',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
@@ -773,6 +778,11 @@ jobs:
           grep -oE "ninja: '[^']+', needed by" /tmp/recovery_build.log | sort -u >> out/diag/missing_deps.txt
           echo "=== 缺失清单（去重） ==="
           cat out/diag/missing_deps.txt || true
+          echo "=== 定位 platform_tools_version / commons-cli / vts_vintf_test_common ==="
+          grep -rn 'name: "platform_tools_version"' --include=*.bp build/ . 2>/dev/null | grep -v '/out/' | head -5
+          grep -rn 'name: "libvts_vintf_test_common"' --include=*.bp . 2>/dev/null | grep -v '/out/' | head -5
+          find . -name 'commons-cli*1.2*.jar' -not -path './out/*' 2>/dev/null | head -5
+          ls prebuilts/tools 2>&1 | head -5
           echo "=== rebuild vendorbootimage (with recovery binary) ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== images after build ==="
