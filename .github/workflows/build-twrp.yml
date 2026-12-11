@@ -162,6 +162,8 @@ jobs:
               # libsquashfs_utils（recovery 读 squashfs）缺 squashfs-tools 仓的模块；
               # hidl-gen 缺 libjsoncpp（external/jsoncpp）。
               'external/squashfs-tools', 'external/jsoncpp',
+              # libprotobuf（full，非 lite）依赖 abseil-cpp；libapexsupport.ffi 明确需要它。
+              'external/abseil-cpp', 'external/libprotobuf-mutator',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
