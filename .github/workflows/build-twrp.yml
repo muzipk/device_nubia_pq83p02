@@ -698,19 +698,15 @@ jobs:
           # recovery_intermediates 打包时用 rsync 以 $(TARGET_ROOT_OUT)=out/.../root 为源，
           # 只构建 vendor_boot 时 system root 从未生成，rsync 报 link_stat ... root 不存在。
           # 建空目录即可让 ramdisk 打包走通（TWRP 内容来自 recovery/root）。
-          # rsync 用 root（system root）当源，为空的 root 不会带出 system/etc 等目录，
-          # 后续 cp twrp.fstab -> recovery/root/system/etc/recovery.fstab 会因目录缺失失败。
-          mkdir -p out/target/product/pq83p02/root \
-                   out/target/product/pq83p02/root/system/etc \
-                   out/target/product/pq83p02/root/system/bin \
-                   out/target/product/pq83p02/root/system/lib64 \
-                   out/target/product/pq83p02/root/vendor/etc \
-                   out/target/product/pq83p02/root/etc \
-                   out/target/product/pq83p02/root/proc \
-                   out/target/product/pq83p02/root/sys \
-                   out/target/product/pq83p02/root/dev \
-                   out/target/product/pq83p02/root/data \
-                   out/target/product/pq83p02/system
+          # rsync 用 root（system root）当源；空的 root 不会带出 system/etc、linkerconfig
+          # 等目录，后续 cp/touch 到 recovery/root/<subdir> 会因目录缺失失败。
+          # 一次性建全 AOSP system root 的标准子目录，避免逐轮补漏。
+          for d in acct apex config data dev linkerconfig mnt odm proc product sys \
+                   system system/bin system/etc system/lib64 system_ext vendor vendor/etc \
+                   debug_ramdisk first_stage_ramdisk metadata storage tmp; do
+            mkdir -p "out/target/product/pq83p02/root/$d"
+          done
+          mkdir -p out/target/product/pq83p02/system
           echo "=== try vendorbootimage ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== try recoveryimage ==="
