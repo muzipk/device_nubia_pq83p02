@@ -146,6 +146,8 @@ jobs:
               # 设备侧 libc 需要 libscudo / gwp_asan 运行时（bionic 的 libc 显式依赖）：
               # "module libc missing dependencies: libscudo, gwp_asan, gwp_asan_crash_handler"。
               'external/scudo',
+              # libc 还直接依赖 gwp_asan 运行时与头文件（external/gwp_asan 提供）。
+              'external/gwp_asan',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
@@ -730,6 +732,8 @@ jobs:
           make recovery -j4 || echo "MAKE_RECOVERY_RC=$?"
           echo "=== try vendorbootimage ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
+          echo "=== images after build ==="
+          ls -la out/target/product/pq83p02/*.img 2>/dev/null || true
           echo "=== try recoveryimage ==="
           make recoveryimage -j4 || echo "RECOVERYIMG_FAILED rc=$?"
           echo "=== all images in product out ==="
