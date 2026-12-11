@@ -141,6 +141,8 @@ jobs:
               'external/boringssl', 'external/bzip2', 'external/e2fsprogs',
               'external/f2fs-tools', 'external/toybox', 'external/lzma',
               'external/one-true-awk',
+              # recovery（A/B + vbmeta 校验）链接 libavb.a、libdtc。
+              'external/avb', 'external/dtc',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
