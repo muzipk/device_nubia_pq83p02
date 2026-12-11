@@ -121,6 +121,10 @@ jobs:
               # 缺失时报：ninja: 'out/host/linux-x86/bin/checkpolicy', needed by
               # '.../recovery_sepolicy.cil', missing and no known rule to make it
               'external/selinux',
+              # 多个 host 库（external/sqlite 的 libsqlite 等）链接 libc++，
+              # 裁剪后报 "module libsqlite missing dependencies: libc++"。
+              'external/libcxx',
+              'external/libcxxabi',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
