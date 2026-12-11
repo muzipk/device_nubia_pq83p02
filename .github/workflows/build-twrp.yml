@@ -129,6 +129,10 @@ jobs:
               # 裁剪后报 "module libsqlite missing dependencies: libc++"。
               'external/libcxx',
               'external/libcxxabi',
+              # host 侧 libbase 等基础库的静态依赖（模块缺依赖会直接 false 退出）：
+              # libbase 需要 fmtlib；其余是 ninja 图上常用的小型基础库，避免逐轮往返。
+              'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
+              'external/brotli', 'external/libcap', 'external/libpng',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
