@@ -143,6 +143,9 @@ jobs:
               'external/one-true-awk',
               # recovery（A/B + vbmeta 校验）链接 libavb.a、libdtc。
               'external/avb', 'external/dtc',
+              # 设备侧 libc 需要 libscudo / gwp_asan 运行时（bionic 的 libc 显式依赖）：
+              # "module libc missing dependencies: libscudo, gwp_asan, gwp_asan_crash_handler"。
+              'external/scudo',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
