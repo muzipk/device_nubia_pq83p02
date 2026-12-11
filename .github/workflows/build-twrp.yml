@@ -749,9 +749,17 @@ jobs:
           echo "=== pre-build vendorbootimage ==="
           make vendorbootimage -j4 || echo "PRE_VENDORBOOT_RC=$?"
           echo "=== make recovery (keep-going: 一次暴露全部缺失) ==="
-          make recovery -j4 -k 2>&1 | tee /tmp/recovery_build.log | tail -40
-          grep -oE 'module [A-Za-z0-9_.-]+ missing dependencies: .*' /tmp/recovery_build.log | sort -u | tee out/diag/missing_deps.txt || true
-          grep -oE "ninja: '[^']+', needed by" /tmp/recovery_build.log | sort -u | tee -a out/diag/missing_deps.txt || true
+          # 注意：Actions 的 bash 开了 pipefail/set -e，make 失败会让整条 pipeline 直接中断，
+          # 后面的汇总也就不会执行。这里显式关掉，保证缺失清单一定能落盘进诊断包。
+          set +e
+          set +o pipefail
+          make recovery -j4 -k > /tmp/recovery_build.log 2>&1
+          echo "MAKE_RECOVERY_RC=$?"
+          tail -40 /tmp/recovery_build.log
+          grep -oE 'module [A-Za-z0-9_.-]+ missing dependencies: .*' /tmp/recovery_build.log | sort -u > out/diag/missing_deps.txt
+          grep -oE "ninja: '[^']+', needed by" /tmp/recovery_build.log | sort -u >> out/diag/missing_deps.txt
+          echo "=== 缺失清单（去重） ==="
+          cat out/diag/missing_deps.txt || true
           echo "=== rebuild vendorbootimage (with recovery binary) ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== images after build ==="
