@@ -707,6 +707,12 @@ jobs:
             mkdir -p "out/target/product/pq83p02/root/$d"
           done
           mkdir -p out/target/product/pq83p02/system
+          # 先确认 recovery 模块存在，并显式构建它，让 TWRP 二进制进入 recovery/root，
+          # 否则 ramdisk 为空、vendor_boot.img 只有 12KB 全零壳。
+          echo "=== recovery module presence ==="
+          grep -inE '^recovery$|^recovery\.' out/target/product/pq83p02/all_modules.txt 2>/dev/null | head -10 || true
+          echo "=== make recovery ==="
+          make recovery -j4 || echo "MAKE_RECOVERY_RC=$?"
           echo "=== try vendorbootimage ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== try recoveryimage ==="
