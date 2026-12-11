@@ -222,10 +222,15 @@ jobs:
                   return False
               if path.startswith('device/') and not re.search(r'generic|trusty', path):
                   return False
+              # KEEP_PREBUILTS 必须优先于 DROP_PREBUILT_RE：正则里含 gcc/clang-tools，
+              # 若先判定剔除会把 prebuilts/gcc（host glibc sysroot，features.h 来源）
+              # 和 prebuilts/clang-tools 无条件删掉，导致 linux_glibc 编译失败。
+              if path.startswith(KEEP_PREBUILTS):
+                  return True
               if DROP_PREBUILT_RE.match(path):
                   return False
               if path.startswith('prebuilts/'):
-                  return path.startswith(KEEP_PREBUILTS)
+                  return False
               # twrp-default.xml 里 TeamWin 自带/替换的 core 依赖（icu/sqlite/python3
               # /libchrome/system 系列等）必须保留；default.xml 里的其它 external/packages 剔除。
               if in_twrp_default:
