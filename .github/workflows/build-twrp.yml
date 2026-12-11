@@ -670,7 +670,15 @@ jobs:
           echo "=== product dirs under device/ ==="
           ls -la device/ || echo "(no device dir)"
           lunch ${{ env.TARGET_PRODUCT }}-${{ env.TARGET_RELEASE }}-${{ env.TARGET_BUILD_VARIANT }}
-          make recoveryimage -j4
+          # 该机 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT=true 且 A/B，
+          # recovery 资源被打进 vendor_boot，make recoveryimage 展开为空目标（ninja: no work to do）。
+          # 因此主目标是 vendorbootimage，recoveryimage 作为兜底同时尝试。
+          echo "=== try vendorbootimage ==="
+          make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
+          echo "=== try recoveryimage ==="
+          make recoveryimage -j4 || echo "RECOVERYIMG_FAILED rc=$?"
+          echo "=== all images in product out ==="
+          ls -la out/target/product/pq83p02/*.img 2>&1 || true
           ls -la out/target/product/pq83p02/
 
       - name: Upload diagnostics (always)
@@ -685,5 +693,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: recovery-pq83p02
-          path: device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
+          path: |
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/*.img
           if-no-files-found: error
