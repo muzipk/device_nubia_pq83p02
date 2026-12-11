@@ -78,7 +78,11 @@ jobs:
                             # host 侧（linux_glibc）编译需要 glibc sysroot 与 binutils：
                             # clang 用 --sysroot 指向它取 features.h 等头文件；
                             # 缺失时报 external/libcxx/include/__config: 'features.h' file not found。
-                            'prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8')
+                            'prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8',
+                            # recovery 链（libapex/libsnapshot）引用 rust 模块，
+                            # 缺 Rust std 时报 libapexsupport.ffi missing dependencies: libstd。
+                            # 注意 DROP_PREBUILT_RE 里含 rust，必须先命中断言 KEEP（已调整顺序）。
+                            'prebuilts/rust')
           # twrp-default.xml 自带的 TWRP 必备项目（厂商 vendor 树、qcom 公共树、
           # recovery 依赖的 external 命令行/工具链、Lineage 工具链），必须固定保留，
           # 不能被下面的 device/、external/、prebuilts/ 通用剔除规则误删。
