@@ -151,6 +151,10 @@ jobs:
               # bionic libm 依赖 arm 优化数学库；elfutils/capstone 供 libunwindstack 链使用。
               'external/arm-optimized-routines',
               'external/elfutils', 'external/capstone',
+              # system/extras/verity/fec 的 host 工具 fec 缺 libfec_rs（external/fec）。
+              'external/fec',
+              # aidl-cpp 等 host 工具缺 libgtest/libgtest_prod_headers（external/googletest）。
+              'external/googletest',
               'external/fmtlib', 'external/zlib', 'external/lz4', 'external/zstd',
               'external/brotli', 'external/libcap', 'external/libpng',
           )
