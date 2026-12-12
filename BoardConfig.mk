@@ -21,14 +21,18 @@ BOARD_KERNEL_IMAGE_NAME := Image.gz
 TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/Image.gz
 BOARD_MKBOOTIMG_ARGS := --header_version $(BOARD_BOOT_HEADER_VERSION)
 # A13+ GKI 机型：recovery 资源放进 vendor_boot
-BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
+# 实机有独立 recovery_a/recovery_b（各 0x6400000=100MB），TWRP 必须打进 recovery 分区，
+# 不能塞进 vendor_boot 第一段（会把 first-stage init/内核模块顶掉，导致无法开机、
+# fastbootd 也起不来）。以下三项对应真机真实布局。
+BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := false
+BOARD_USES_RECOVERY_AS_BOOT := false
 
 # ---------------------------------------------------------------
 # 分区尺寸
 # ---------------------------------------------------------------
 BOARD_FLASH_BLOCK_SIZE := 131072
 BOARD_BOOTIMAGE_PARTITION_SIZE := 100663296
-BOARD_RECOVERYIMAGE_PARTITION_SIZE := 100663296
+BOARD_RECOVERYIMAGE_PARTITION_SIZE := 104857600
 
 # ---------------------------------------------------------------
 # A/B + 动态分区
