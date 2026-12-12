@@ -848,6 +848,12 @@ jobs:
             echo "vendor_ramdisk: recovery/root missing!"
           fi
           echo "=== rebuild vendorbootimage (with recovery binary) ==="
+          # 上一轮 make 已把 vendor_boot.img 标为完成（mkbootfs 那次是空目录），
+          # 不删掉就不会重新打包。同时清掉 vendor_ramdisk.img 强制重打。
+          rm -f out/target/product/pq83p02/vendor_boot.img \
+                out/target/product/pq83p02/vendor_ramdisk.img \
+                out/target/product/pq83p02/ramdisk.img
+          rm -rf out/target/product/pq83p02/obj/PACKAGING/vendor_boot_intermediates
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== images after build ==="
           ls -la out/target/product/pq83p02/*.img 2>/dev/null || true
