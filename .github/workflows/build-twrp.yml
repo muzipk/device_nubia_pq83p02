@@ -858,7 +858,18 @@ jobs:
           echo "=== images after build ==="
           ls -la out/target/product/pq83p02/*.img 2>/dev/null || true
           echo "=== try recoveryimage ==="
-          make recoveryimage -j4 || echo "RECOVERYIMG_FAILED rc=$?"
+          echo "=== force rebuild recoveryimage (独立 recovery 分区方案) ==="
+          # BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT=false 之后 recovery 资源回到
+          # recovery/root，recovery.img 才是本机真正要刷的产物（recovery_a, 0x6400000）。
+          rm -f out/target/product/pq83p02/recovery.img \
+                out/target/product/pq83p02/recovery_ramdisk.img
+          rm -rf out/target/product/pq83p02/obj/PACKAGING/recovery_intermediates
+          set +e
+          set +o pipefail
+          make recoveryimage -j4 > /tmp/recoveryimg_build.log 2>&1
+          echo "MAKE_RECOVERYIMAGE_RC=$?"
+          tail -30 /tmp/recoveryimg_build.log
+          ls -la out/target/product/pq83p02/recovery.img || echo "RECOVERY_IMG_MISSING"
           echo "=== all images in product out ==="
           ls -la out/target/product/pq83p02/*.img 2>&1 || true
           ls -la out/target/product/pq83p02/
