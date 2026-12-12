@@ -357,6 +357,15 @@ jobs:
                 "$DEV_TREE"/twrp_pq83p02.mk "$DEV_TREE"/vendorsetup.sh \
                 "$DEV_TREE"/*.dts "$DEV_TREE"/*.dtb \
                 "$SRC_ROOT/device/nubia/pq83p02/"
+          # recoveryimage 需要 kernel（vendor_boot 不需要，所以以前从未拷过）。
+          # 仓库里只有 Image.gz，解压成未压缩 Image 供 header v4 使用。
+          if [ -f "$DEV_TREE/Image.gz" ]; then
+            cp "$DEV_TREE/Image.gz" "$SRC_ROOT/device/nubia/pq83p02/Image.gz"
+            gunzip -c "$DEV_TREE/Image.gz" > "$SRC_ROOT/device/nubia/pq83p02/Image"
+            echo "kernel image: $(stat -c %s "$SRC_ROOT/device/nubia/pq83p02/Image") bytes"
+          else
+            echo "WARN: Image.gz missing in device tree"
+          fi
           echo "=== device tree dir ==="
           ls -la "$SRC_ROOT/device/nubia/pq83p02/"
           echo "=== AndroidProducts.mk copied ==="
