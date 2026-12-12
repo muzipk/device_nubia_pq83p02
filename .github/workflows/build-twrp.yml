@@ -777,6 +777,16 @@ jobs:
               && echo "commons-cli-1.2.jar: fetched $(stat -c%s "$M2/commons-cli-1.2.jar") bytes" \
               || echo "commons-cli-1.2.jar: FETCH FAILED"
           fi
+          # 光有 jar 不够：xsdc 依赖的是 java_import 模块 commons-cli-1.2，
+          # 而 prebuilts/tools/common/m2 的 Android.bp 已随裁剪丢失（诊断里 MISS commons-cli-1.2）。
+          # 这里按需补一个最小 java_import 定义，已存在则跳过。
+          M2BP=prebuilts/tools/common/m2/Android.bp
+          if ! grep -q 'name: "commons-cli-1.2"' "$M2BP" 2>/dev/null; then
+            printf 'java_import {\n    name: "commons-cli-1.2",\n    jars: ["repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' > "$M2BP"
+            echo "commons-cli-1.2: java_import defined ($M2BP)"
+          else
+            echo "commons-cli-1.2: already defined, skip"
+          fi
           # 2) platform_tools_version：整棵树里没有 name 定义，先确认 adb 仓里是否存在，
           #    不存在才补一个最小静态库（存在则绝不动，避免 module already defined）。
           echo "=== platform_tools_version 定位 ==="
