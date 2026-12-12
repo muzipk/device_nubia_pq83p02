@@ -782,12 +782,19 @@ jobs:
           # 这里按需补一个最小 java_import 定义，已存在则跳过。
           # m2/Android.bp 原生存在且带 package default_visibility(仅 frameworks/base)，
           # 在那里定义 xsdc 看不到；改为写进 xsdc 自己的目录。
-          XBP=external/xsdc/Android.bp
-          if [ -d external/xsdc ] && ! grep -q 'name: "commons-cli-1.2"' "$XBP" 2>/dev/null; then
-            printf '\njava_import {\n    name: "commons-cli-1.2",\n    host_supported: true,\n    jars: ["../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' >> "$XBP"
+          # xsdc 真实路径是 system/tools/xsdc（不是 external/xsdc）
+          XBP=system/tools/xsdc/Android.bp
+          if [ -f "$XBP" ] && ! grep -q 'name: "commons-cli-1.2"' "$XBP" 2>/dev/null; then
+            printf '\njava_import {\n    name: "commons-cli-1.2",\n    host_supported: true,\n    jars: ["../../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' >> "$XBP"
             echo "commons-cli-1.2: java_import appended to $XBP"
           else
             echo "commons-cli-1.2: xsdc bp unavailable or already defined"
+          fi
+          # 裁剪导致 task_profiles.json 生成模块缺失，twrp_ramdisk 规则 cp 它会报 "bad ... No such file"。
+          TP=out/target/product/pq83p02/system/etc/task_profiles.json
+          if [ ! -f "$TP" ]; then
+            mkdir -p "$(dirname "$TP")" && printf '{}\n' > "$TP"
+            echo "task_profiles.json: stub created"
           fi
           # 2) platform_tools_version：整棵树里没有 name 定义，先确认 adb 仓里是否存在，
           #    不存在才补一个最小静态库（存在则绝不动，避免 module already defined）。
