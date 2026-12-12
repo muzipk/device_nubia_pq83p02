@@ -766,6 +766,27 @@ jobs:
           # recovery 二进制带进 ramdisk；避免 make recovery 失败后同 out 目录状态污染。
           echo "=== pre-build vendorbootimage ==="
           make vendorbootimage -j4 || echo "PRE_VENDORBOOT_RC=$?"
+          # 剩余两个 host 工具依赖的定点修补：
+          # 1) xsdc 需要 commons-cli-1.2.jar（prebuilts/tools/common/m2 被裁剪），
+          #    直接从 Maven 中央仓取回同版本 jar 放到期望路径。
+          M2=prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2
+          mkdir -p "$M2"
+          if [ ! -f "$M2/commons-cli-1.2.jar" ]; then
+            curl -fsSL -o "$M2/commons-cli-1.2.jar" \
+              https://repo1.maven.org/maven2/commons-cli/commons-cli/1.2/commons-cli-1.2.jar \
+              && echo "commons-cli-1.2.jar: fetched $(stat -c%s "$M2/commons-cli-1.2.jar") bytes" \
+              || echo "commons-cli-1.2.jar: FETCH FAILED"
+          fi
+          # 2) platform_tools_version：整棵树里没有 name 定义，先确认 adb 仓里是否存在，
+          #    不存在才补一个最小静态库（存在则绝不动，避免 module already defined）。
+          echo "=== platform_tools_version 定位 ==="
+          grep -rn 'platform_tools_version' packages/modules/adb/Android.bp 2>/dev/null | head -5 || echo "(adb bp 无该名字)"
+          if ! grep -rq 'name: "platform_tools_version"' --include=Android.bp packages/modules/adb build 2>/dev/null; then
+            printf '\ncc_library_static {\n    name: "platform_tools_version",\n    host_supported: true,\n    vendor_available: true,\n    recovery_available: true,\n    srcs: [],\n}\n' >> packages/modules/adb/Android.bp
+            echo "platform_tools_version: minimal stub injected"
+          else
+            echo "platform_tools_version: already defined, skip"
+          fi
           echo "=== make recovery (keep-going: 一次暴露全部缺失) ==="
           # 注意：Actions 的 bash 开了 pipefail/set -e，make 失败会让整条 pipeline 直接中断，
           # 后面的汇总也就不会执行。这里显式关掉，保证缺失清单一定能落盘进诊断包。
@@ -783,27 +804,6 @@ jobs:
           grep -rn 'name: "libvts_vintf_test_common"' --include=*.bp . 2>/dev/null | grep -v '/out/' | head -5
           find . -name 'commons-cli*1.2*.jar' -not -path './out/*' 2>/dev/null | head -5
           ls prebuilts/tools 2>&1 | head -5
-          # 剩余两个 host 工具依赖的定点修补：
-          # 1) xsdc 需要 commons-cli-1.2.jar（prebuilts/tools/common/m2 被裁剪），
-          #    直接从 Maven 中央仓取回同版本 jar 放到期望路径。
-          M2=prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2
-          mkdir -p "$M2"
-          if [ ! -f "$M2/commons-cli-1.2.jar" ]; then
-            curl -fsSL -o "$M2/commons-cli-1.2.jar" \
-              https://repo1.maven.org/maven2/commons-cli/commons-cli/1.2/commons-cli-1.2.jar \
-              && echo "commons-cli-1.2.jar: fetched $(stat -c%s "$M2/commons-cli-1.2.jar") bytes" \
-              || echo "commons-cli-1.2.jar: FETCH FAILED"
-          fi
-          # 2) platform_tools_version：整棵树里没有 name 定义，先确认 adb 仓里是否存在，
-          #    不存在才补一个最小静态库（存在则绝不动，避免 module already defined）。
-          echo "=== platform_tools_version 定位 ==="
-          grep -rn 'platform_tools_version' packages/modules/adb/Android.bp 2>/dev/null | head -5 || echo "(adb bp 无该名字)"
-          if ! grep -rq 'name: "platform_tools_version"' --include=Android.bp packages/modules/adb build 2>/dev/null; then
-            printf '\ncc_library_static {\n    name: "platform_tools_version",\n    host_supported: true,\n    vendor_available: true,\n    recovery_available: true,\n    export_include_dirs: ["include"],\n    srcs: [],\n}\n' >> packages/modules/adb/Android.bp
-            echo "platform_tools_version: minimal stub injected"
-          else
-            echo "platform_tools_version: already defined, skip"
-          fi
           echo "=== rebuild vendorbootimage (with recovery binary) ==="
           make vendorbootimage -j4 || echo "VENDORBOOT_FAILED rc=$?"
           echo "=== images after build ==="
