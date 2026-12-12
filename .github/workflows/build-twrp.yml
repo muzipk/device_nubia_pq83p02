@@ -791,6 +791,13 @@ jobs:
             echo "commons-cli-1.2: xsdc bp unavailable or already defined"
           fi
           # 裁剪导致 task_profiles.json 生成模块缺失，twrp_ramdisk 规则 cp 它会报 "bad ... No such file"。
+          # java_import 的 combined jar 规则被裁剪掉了（ninja: missing and no known rule），
+          # xsdc 的 javac 只需要 jar 本身，直接把文件放到 ninja 期望的中间路径。
+          CLJ=out/soong/.intermediates/system/tools/xsdc/commons-cli-1.2/linux_glibc_common/combined/commons-cli-1.2.jar
+          if [ ! -f "$CLJ" ]; then
+            mkdir -p "$(dirname "$CLJ")"               && cp prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar "$CLJ" \
+              && echo "commons-cli combined jar: pre-placed ($(stat -c%s "$CLJ") bytes)"
+          fi
           TP=out/target/product/pq83p02/system/etc/task_profiles.json
           if [ ! -f "$TP" ]; then
             mkdir -p "$(dirname "$TP")" && printf '{}\n' > "$TP"
