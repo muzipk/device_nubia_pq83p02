@@ -17,8 +17,8 @@ TARGET_NO_BOOTLOADER := true
 BOARD_KERNEL_CMDLINE := console=ttyMSM0,115200n8 androidboot.hardware=qcom
 BOARD_KERNEL_PAGESIZE := 4096
 BOARD_BOOT_HEADER_VERSION := 4
-BOARD_KERNEL_IMAGE_NAME := Image.gz
-TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/Image.gz
+BOARD_KERNEL_IMAGE_NAME := Image
+TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/Image
 BOARD_MKBOOTIMG_ARGS := --header_version $(BOARD_BOOT_HEADER_VERSION)
 # A13+ GKI 机型：recovery 资源放进 vendor_boot
 # 实机有独立 recovery_a/recovery_b（各 0x6400000=100MB），TWRP 必须打进 recovery 分区，
