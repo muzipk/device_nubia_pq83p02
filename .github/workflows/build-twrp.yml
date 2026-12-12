@@ -780,12 +780,14 @@ jobs:
           # 光有 jar 不够：xsdc 依赖的是 java_import 模块 commons-cli-1.2，
           # 而 prebuilts/tools/common/m2 的 Android.bp 已随裁剪丢失（诊断里 MISS commons-cli-1.2）。
           # 这里按需补一个最小 java_import 定义，已存在则跳过。
-          M2BP=prebuilts/tools/common/m2/Android.bp
-          if ! grep -q 'name: "commons-cli-1.2"' "$M2BP" 2>/dev/null; then
-            printf 'java_import {\n    name: "commons-cli-1.2",\n    jars: ["repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' > "$M2BP"
-            echo "commons-cli-1.2: java_import defined ($M2BP)"
+          # m2/Android.bp 原生存在且带 package default_visibility(仅 frameworks/base)，
+          # 在那里定义 xsdc 看不到；改为写进 xsdc 自己的目录。
+          XBP=external/xsdc/Android.bp
+          if [ -d external/xsdc ] && ! grep -q 'name: "commons-cli-1.2"' "$XBP" 2>/dev/null; then
+            printf '\njava_import {\n    name: "commons-cli-1.2",\n    host_supported: true,\n    jars: ["../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' >> "$XBP"
+            echo "commons-cli-1.2: java_import appended to $XBP"
           else
-            echo "commons-cli-1.2: already defined, skip"
+            echo "commons-cli-1.2: xsdc bp unavailable or already defined"
           fi
           # 2) platform_tools_version：整棵树里没有 name 定义，先确认 adb 仓里是否存在，
           #    不存在才补一个最小静态库（存在则绝不动，避免 module already defined）。
@@ -795,7 +797,7 @@ jobs:
             # 必须带上 apex_available 与 min_sdk_version，否则 soong 报：
             #   "libadbd_core requires platform_tools_version that doesn't list the APEX under apex_available"
             #   "should support min_sdk_version(31) for com.android.adbd"
-            printf '\ncc_library_static {\n    name: "platform_tools_version",\n    host_supported: true,\n    vendor_available: true,\n    recovery_available: true,\n    apex_available: ["com.android.adbd"],\n    min_sdk_version: "31",\n    srcs: [],\n}\n\njava_import {\n    name: "commons-cli-1.2",\n    host_supported: true,\n    jars: ["../../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' >> packages/modules/adb/Android.bp
+            printf '\ncc_library_static {\n    name: "platform_tools_version",\n    host_supported: true,\n    vendor_available: true,\n    recovery_available: true,\n    apex_available: ["com.android.adbd"],\n    min_sdk_version: "31",\n    srcs: [],\n}\n' >> packages/modules/adb/Android.bp
             echo "platform_tools_version: minimal stub injected"
           else
             echo "platform_tools_version: already defined, skip"
