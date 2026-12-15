@@ -8,5 +8,4 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     linker \
     sh \
-    adbd \
     toybox
