@@ -4,3 +4,9 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/twrp.fstab:recovery/root/twrp.fstab
+# recovery ramdisk 必需：动态链接器与基本 shell/adb 服务程序
+PRODUCT_PACKAGES += \
+    linker \
+    sh \
+    adbd \
+    toybox
