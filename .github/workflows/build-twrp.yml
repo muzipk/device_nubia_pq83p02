@@ -832,7 +832,14 @@ jobs:
           set +o pipefail
           make recovery -j4 -k > /tmp/recovery_build.log 2>&1
           echo "MAKE_RECOVERY_RC=$?"
-          tail -40 /tmp/recovery_build.log
+          echo "=== recovery build: error lines ==="
+          grep -nE 'FAILED:|ninja: error|error:|No rule to make|missing and no known' /tmp/recovery_build.log | head -80 || true
+          echo "=== recovery build: last 60 lines ==="
+          tail -60 /tmp/recovery_build.log
+          echo "=== recovery/root system/bin key files ==="
+          ls -la out/target/product/pq83p02/recovery/root/system/bin/ 2>/dev/null | grep -E 'recovery$|linker64|adbd|toybox| sh$|twrp' || echo none
+          echo "=== recovery/root file count ==="
+          find out/target/product/pq83p02/recovery/root -type f 2>/dev/null | wc -l
           grep -oE 'module [A-Za-z0-9_.-]+ missing dependencies: .*' /tmp/recovery_build.log | sort -u > out/diag/missing_deps.txt
           grep -oE "ninja: '[^']+', needed by" /tmp/recovery_build.log | sort -u >> out/diag/missing_deps.txt
           echo "=== 缺失清单（去重） ==="
