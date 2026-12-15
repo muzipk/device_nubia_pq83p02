@@ -896,6 +896,45 @@ jobs:
           ls -la out/target/product/pq83p02/*.img 2>&1 || true
           ls -la out/target/product/pq83p02/
 
+      - name: Inject linker/mksh/toybox into recovery root and repack
+        run: |
+          cd device_nubia_pq83p02/twrp_src
+          set +e
+          set +o pipefail
+          echo "=== doesn't matter, build single binaries ==="
+          grep -c 'linker64' out/soong/installs-twrp_pq83p02.mk 2>/dev/null || echo "installs mk: no linker64 entry"
+          SYSBIN=out/target/product/pq83p02/system/bin
+          for tgt in $SYSBIN/linker64 linker; do
+            make -j4 "$tgt" > /tmp/linker_build.log 2>&1
+            echo "MAKE[$tgt]_RC=$?"
+            tail -12 /tmp/linker_build.log
+            if [ -e "$SYSBIN/linker64" ]; then break; fi
+          done
+          for t in mksh toybox; do
+            for tgt in $SYSBIN/$t $t; do
+              make -j4 "$tgt" > /tmp/${t}_build.log 2>&1
+              echo "MAKE[$tgt]_RC=$?"
+              tail -6 /tmp/${t}_build.log
+              if [ -e "$SYSBIN/$t" ]; then break; fi
+            done
+          done
+          ls -la out/target/product/pq83p02/recovery/root/system/bin/linker64 2>/dev/null || echo "no recovery-variant linker64"
+          echo "=== system/bin listing ==="
+          ls -la out/target/product/pq83p02/system/bin/ 2>/dev/null | head -80 || true
+          RB=out/target/product/pq83p02/recovery/root/system/bin
+          for f in linker64 mksh toybox; do
+            s=out/target/product/pq83p02/system/bin/$f
+            if [ -e "$s" ]; then cp -f "$s" "$RB/$f" && echo "INJ $f OK"; else echo "INJ $f MISSING"; fi
+          done
+          if [ -e "$RB/mksh" ]; then ln -sf mksh "$RB/sh" && echo "INJ sh -> mksh"; fi
+          ls -la "$RB" | grep -E 'linker64|mksh|sh|toybox' || true
+          rm -f out/target/product/pq83p02/recovery.img out/target/product/pq83p02/recovery_ramdisk.img
+          rm -rf out/target/product/pq83p02/obj/PACKAGING/recovery_intermediates
+          make recoveryimage -j4 > /tmp/recoveryimg_inj.log 2>&1
+          echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
+          tail -25 /tmp/recoveryimg_inj.log
+          ls -la out/target/product/pq83p02/recovery.img || echo "RECOVERY_IMG_MISSING2"
+
       - name: Upload diagnostics (always)
         if: always()
         uses: actions/upload-artifact@v4
@@ -913,3 +952,4 @@ jobs:
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/boot.img
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
           if-no-files-found: warn
+
