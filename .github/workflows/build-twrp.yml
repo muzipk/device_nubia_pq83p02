@@ -183,7 +183,7 @@ jobs:
               'external/brotli', 'external/libcap', 'external/libpng',
               # libpixelflinger 的 CodeCache.cpp 直接 include ../../../../external/dlmalloc/dlmalloc.c；
               # libnetd_client 的 CFI 编译需要 external/compiler-rt/lib/cfi/cfi_blocklist.txt。
-              'external/dlmalloc', 'external/compiler-rt',
+              'external/dlmalloc', 'external/compiler-rt', 'external/minijail',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
