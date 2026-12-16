@@ -896,7 +896,7 @@ jobs:
           ls -la out/target/product/pq83p02/*.img 2>&1 || true
           ls -la out/target/product/pq83p02/
 
-      - name: Inject linker/mksh/toybox into recovery root and repack
+      - name: Inject linker/sh/toybox into recovery root and repack
         run: |
           cd device_nubia_pq83p02/twrp_src
           set +e
@@ -904,36 +904,37 @@ jobs:
           source build/envsetup.sh >/dev/null 2>&1
           lunch twrp_pq83p02-ap2a-eng >/dev/null 2>&1
           echo "LUNCH_TARGET=$TARGET_PRODUCT"
-          SYSBIN=out/target/product/pq83p02/system/bin
-          for tgt in linker linker64; do
-            m -j4 "$tgt" > /tmp/linker_$tgt.log 2>&1
-            echo "M[$tgt]_RC=$?"
-            tail -8 /tmp/linker_$tgt.log
-            if [ -e "$SYSBIN/linker64" ]; then break; fi
-          done
-          for t in mksh toybox; do
-            if [ ! -e "$SYSBIN/$t" ]; then
-              m -j4 "$t" > /tmp/${t}_build.log 2>&1
-              echo "M[$t]_RC=$?"
-              tail -6 /tmp/${t}_build.log
+          P=out/target/product/pq83p02
+          m -j4 linker > /tmp/b_linker.log 2>&1
+          echo "M[linker]_RC=$?"
+          m -j4 bash > /tmp/b_bash.log 2>&1
+          echo "M[bash]_RC=$?"
+          tail -6 /tmp/b_bash.log
+          m -j4 toybox > /tmp/b_toybox.log 2>&1
+          echo "M[toybox]_RC=$?"
+          echo "=== candidates ==="
+          ls -la $P/apex/com.android.runtime/bin/linker64 $P/system/bin/linker64 $P/system/bin/bash $P/system/bin/toybox 2>/dev/null
+          RB=$P/recovery/root/system/bin
+          mkdir -p "$RB"
+          LK=0
+          for c in $P/apex/com.android.runtime/bin/linker64 $P/system/bin/linker64 $P/system/bin/bootstrap/linker64; do
+            if [ -e "$c" ]; then
+              if [ "$LK" = "0" ]; then cp -f "$c" "$RB/linker64" && LK=1 && echo "INJ linker64 OK from $c size=$(stat -c %s "$RB/linker64")"; fi
             fi
           done
-          ls -la "$SYSBIN" 2>/dev/null | grep -E "linker|mksh|toybox" || echo "sysbin: none of linker/mksh/toybox"
-          RB=out/target/product/pq83p02/recovery/root/system/bin
-          mkdir -p "$RB"
-          for f in linker64 mksh toybox; do
-            s=$SYSBIN/$f
-            if [ -e "$s" ]; then cp -f "$s" "$RB/$f" && echo "INJ $f OK $(stat -c %s "$RB/$f")"; else echo "INJ $f MISSING"; fi
-          done
-          if [ -e "$RB/mksh" ]; then ln -sf mksh "$RB/sh" && echo "INJ sh -> mksh"; fi
-          ls -la "$RB" | grep -E "linker64|mksh|sh|toybox" || true
-          rm -f out/target/product/pq83p02/recovery.img out/target/product/pq83p02/ramdisk-recovery.img
-          rm -rf out/target/product/pq83p02/obj/PACKAGING/recovery_intermediates
-          m recoveryimage -j4 > /tmp/recoveryimg_inj.log 2>&1
+          [ "$LK" = "0" ] && echo "INJ linker64 MISSING_ALL"
+          if [ -e "$P/system/bin/bash" ]; then cp -f "$P/system/bin/bash" "$RB/bash" && echo "INJ bash OK size=$(stat -c %s "$RB/bash")"; else echo "INJ bash MISSING"; fi
+          [ -e "$RB/bash" ] && ln -sf bash "$RB/sh" && echo "INJ sh -> bash"
+          if [ -e "$P/system/bin/toybox" ]; then cp -f "$P/system/bin/toybox" "$RB/toybox" && echo "INJ toybox OK size=$(stat -c %s "$RB/toybox")"; fi
+          ls -la "$RB" | grep -E "linker64|bash|mksh|sh|toybox" || true
+          ls -la $P/recovery/root/system/lib64/libc.so $P/recovery/root/system/lib64/libdl.so 2>/dev/null || echo "no lib64 libc/libdl in recovery root"
+          rm -f $P/recovery.img $P/ramdisk-recovery.img
+          rm -rf $P/obj/PACKAGING/recovery_intermediates
+          m -j4 recoveryimage > /tmp/recoveryimg_inj.log 2>&1
           echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
-          tail -20 /tmp/recoveryimg_inj.log
-          ls -la out/target/product/pq83p02/recovery.img || echo "RECOVERY_IMG_MISSING2"
-          ls -la "$RB" | grep -E "linker64|mksh|sh|toybox" || true
+          tail -15 /tmp/recoveryimg_inj.log
+          ls -la $P/recovery.img || echo "RECOVERY_IMG_MISSING2"
+          ls -la "$RB" | grep -E "linker64|bash|sh|toybox" || true
       - name: Upload diagnostics (always)
         if: always()
         uses: actions/upload-artifact@v4
