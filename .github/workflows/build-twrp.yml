@@ -908,36 +908,39 @@ jobs:
           echo "M[linker]_RC=$?"
           m -j4 bash > /tmp/b_bash.log 2>&1
           echo "M[bash]_RC=$?"
+          m -j4 adbd.recovery > /tmp/b_adbdrec.log 2>&1
+          echo "M[adbd.recovery]_RC=$?"
           m -j4 adbd > /tmp/b_adbd.log 2>&1
           echo "M[adbd]_RC=$?"
-          tail -4 /tmp/b_adbd.log
+          tail -12 /tmp/b_adbd.log
           m -j4 toybox > /tmp/b_toybox.log 2>&1
           echo "M[toybox]_RC=$?"
           echo "=== candidates ==="
-          find $P -maxdepth 5 -type f -name 'bash*' 2>/dev/null | head -20
-          find $P -maxdepth 5 -type f -name 'adbd' 2>/dev/null | head -20
+          find $P -maxdepth 6 -type f -name 'bash*' 2>/dev/null | head -20
+          find $P -maxdepth 6 -type f -name 'adbd*' 2>/dev/null | head -20
           ls -la $P/root/system/bin 2>/dev/null | head -20
+          ls -la $P/vendor_ramdisk/system/bin 2>/dev/null | head -20
           mkdir -p "$RB"
           LK=0
           for c in $P/apex/com.android.runtime/bin/linker64 $P/system/bin/linker64 $P/system/bin/bootstrap/linker64; do
-            if [ -e "$c" ]; then
-              if [ "$LK" = "0" ]; then cp -f "$c" "$RB/linker64"; LK=1; echo "INJ linker64 OK from $c size=$(stat -c %s "$RB/linker64")"; fi
+            if [ -f "$c" ] && [ $(stat -c %s "$c") -gt 100000 ]; then
+              if [ "$LK" = "0" ]; then cp -f "$c" "$RB/linker64"; chmod 755 "$RB/linker64"; LK=1; echo "INJ linker64 OK from $c size=$(stat -c %s "$RB/linker64")"; fi
             fi
           done
           [ "$LK" = "0" ] && echo "INJ linker64 MISSING_ALL"
           rm -f "$RB/sh" "$RB/bash"
           B=0
-          for c in $P/root/system/bin/bash $P/root/system/bin/bash_twrp-timestamp $P/recovery/root/system/bin/bash $P/system/bin/bash; do
-            if [ -e "$c" ]; then
-              if [ "$B" = "0" ]; then cp -f "$c" "$RB/bash"; B=1; echo "INJ bash OK from $c size=$(stat -c %s "$RB/bash")"; fi
+          for c in $P/vendor_ramdisk/system/bin/bash $P/system/bin/bash $P/root/system/bin/bash $P/recovery/root/system/bin/bash; do
+            if [ -f "$c" ] && [ $(stat -c %s "$c") -gt 100000 ]; then
+              if [ "$B" = "0" ]; then cp -f "$c" "$RB/bash"; chmod 755 "$RB/bash"; B=1; echo "INJ bash OK from $c size=$(stat -c %s "$RB/bash")"; fi
             fi
           done
           [ "$B" = "0" ] && echo "INJ bash MISSING_ALL"
-          if [ -e "$RB/bash" ]; then ln -sf bash "$RB/sh"; echo "INJ sh -> bash OK"; else echo "INJ sh SKIPPED no bash"; fi
+          if [ -f "$RB/bash" ] && [ $(stat -c %s "$RB/bash") -gt 100000 ]; then ln -sf bash "$RB/sh"; echo "INJ sh to bash OK"; else echo "INJ sh SKIPPED no bash"; fi
           A=0
-          for c in $P/system/bin/adbd $P/recovery/root/system/bin/adbd $P/root/system/bin/adbd; do
-            if [ -e "$c" ]; then
-              if [ "$A" = "0" ]; then cp -f "$c" "$RB/adbd"; A=1; echo "INJ adbd OK from $c size=$(stat -c %s "$RB/adbd")"; fi
+          for c in $P/vendor_ramdisk/system/bin/adbd $P/system/bin/adbd $P/recovery/root/system/bin/adbd $P/root/system/bin/adbd; do
+            if [ -f "$c" ] && [ $(stat -c %s "$c") -gt 100000 ]; then
+              if [ "$A" = "0" ]; then cp -f "$c" "$RB/adbd"; chmod 755 "$RB/adbd"; A=1; echo "INJ adbd OK from $c size=$(stat -c %s "$RB/adbd")"; fi
             fi
           done
           [ "$A" = "0" ] && echo "INJ adbd MISSING_ALL"
@@ -945,11 +948,11 @@ jobs:
           ls -la "$RB" | grep -E "linker64|bash|adbd|toybox" || true
           rm -f $P/recovery.img $P/ramdisk-recovery.img
           rm -rf $P/obj/PACKAGING/recovery_intermediates
-          m -j4 recoveryimage > /tmp/recoveryimg_inj.log 2>&1
+          m -j4 recoveryimage > /tmp/b_rec2.log 2>&1
           echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
-          tail -12 /tmp/recoveryimg_inj.log
-          ls -la $P/recovery.img || echo "RECOVERY_IMG_MISSING2"
-          ls -la "$RB" | grep -E "linker64|bash|adbd|toybox" || true
+          tail -12 /tmp/b_rec2.log
+          ls -la $P/recovery.img || true
+
       - name: Upload diagnostics (always)
         if: always()
         uses: actions/upload-artifact@v4
