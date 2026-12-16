@@ -896,45 +896,60 @@ jobs:
           ls -la out/target/product/pq83p02/*.img 2>&1 || true
           ls -la out/target/product/pq83p02/
 
-      - name: Inject linker/sh/toybox into recovery root and repack
+      - name: Inject linker/bash/adbd/toybox into recovery root and repack
         run: |
           cd device_nubia_pq83p02/twrp_src
           set +e
-          set +o pipefail
           source build/envsetup.sh >/dev/null 2>&1
           lunch twrp_pq83p02-ap2a-eng >/dev/null 2>&1
-          echo "LUNCH_TARGET=$TARGET_PRODUCT"
           P=out/target/product/pq83p02
+          RB=$P/recovery/root/system/bin
           m -j4 linker > /tmp/b_linker.log 2>&1
           echo "M[linker]_RC=$?"
           m -j4 bash > /tmp/b_bash.log 2>&1
           echo "M[bash]_RC=$?"
-          tail -6 /tmp/b_bash.log
+          m -j4 adbd > /tmp/b_adbd.log 2>&1
+          echo "M[adbd]_RC=$?"
+          tail -4 /tmp/b_adbd.log
           m -j4 toybox > /tmp/b_toybox.log 2>&1
           echo "M[toybox]_RC=$?"
           echo "=== candidates ==="
-          ls -la $P/apex/com.android.runtime/bin/linker64 $P/system/bin/linker64 $P/system/bin/bash $P/system/bin/toybox 2>/dev/null
-          RB=$P/recovery/root/system/bin
+          find $P -maxdepth 5 -type f -name 'bash*' 2>/dev/null | head -20
+          find $P -maxdepth 5 -type f -name 'adbd' 2>/dev/null | head -20
+          ls -la $P/root/system/bin 2>/dev/null | head -20
           mkdir -p "$RB"
           LK=0
           for c in $P/apex/com.android.runtime/bin/linker64 $P/system/bin/linker64 $P/system/bin/bootstrap/linker64; do
             if [ -e "$c" ]; then
-              if [ "$LK" = "0" ]; then cp -f "$c" "$RB/linker64" && LK=1 && echo "INJ linker64 OK from $c size=$(stat -c %s "$RB/linker64")"; fi
+              if [ "$LK" = "0" ]; then cp -f "$c" "$RB/linker64"; LK=1; echo "INJ linker64 OK from $c size=$(stat -c %s "$RB/linker64")"; fi
             fi
           done
           [ "$LK" = "0" ] && echo "INJ linker64 MISSING_ALL"
-          if [ -e "$P/system/bin/bash" ]; then cp -f "$P/system/bin/bash" "$RB/bash" && echo "INJ bash OK size=$(stat -c %s "$RB/bash")"; else echo "INJ bash MISSING"; fi
-          [ -e "$RB/bash" ] && ln -sf bash "$RB/sh" && echo "INJ sh -> bash"
-          if [ -e "$P/system/bin/toybox" ]; then cp -f "$P/system/bin/toybox" "$RB/toybox" && echo "INJ toybox OK size=$(stat -c %s "$RB/toybox")"; fi
-          ls -la "$RB" | grep -E "linker64|bash|mksh|sh|toybox" || true
-          ls -la $P/recovery/root/system/lib64/libc.so $P/recovery/root/system/lib64/libdl.so 2>/dev/null || echo "no lib64 libc/libdl in recovery root"
+          rm -f "$RB/sh" "$RB/bash"
+          B=0
+          for c in $P/root/system/bin/bash $P/root/system/bin/bash_twrp-timestamp $P/recovery/root/system/bin/bash $P/system/bin/bash; do
+            if [ -e "$c" ]; then
+              if [ "$B" = "0" ]; then cp -f "$c" "$RB/bash"; B=1; echo "INJ bash OK from $c size=$(stat -c %s "$RB/bash")"; fi
+            fi
+          done
+          [ "$B" = "0" ] && echo "INJ bash MISSING_ALL"
+          if [ -e "$RB/bash" ]; then ln -sf bash "$RB/sh"; echo "INJ sh -> bash OK"; else echo "INJ sh SKIPPED no bash"; fi
+          A=0
+          for c in $P/system/bin/adbd $P/recovery/root/system/bin/adbd $P/root/system/bin/adbd; do
+            if [ -e "$c" ]; then
+              if [ "$A" = "0" ]; then cp -f "$c" "$RB/adbd"; A=1; echo "INJ adbd OK from $c size=$(stat -c %s "$RB/adbd")"; fi
+            fi
+          done
+          [ "$A" = "0" ] && echo "INJ adbd MISSING_ALL"
+          if [ -e "$P/system/bin/toybox" ]; then cp -f "$P/system/bin/toybox" "$RB/toybox"; echo "INJ toybox OK size=$(stat -c %s "$RB/toybox")"; fi
+          ls -la "$RB" | grep -E "linker64|bash|adbd|toybox" || true
           rm -f $P/recovery.img $P/ramdisk-recovery.img
           rm -rf $P/obj/PACKAGING/recovery_intermediates
           m -j4 recoveryimage > /tmp/recoveryimg_inj.log 2>&1
           echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
-          tail -15 /tmp/recoveryimg_inj.log
+          tail -12 /tmp/recoveryimg_inj.log
           ls -la $P/recovery.img || echo "RECOVERY_IMG_MISSING2"
-          ls -la "$RB" | grep -E "linker64|bash|sh|toybox" || true
+          ls -la "$RB" | grep -E "linker64|bash|adbd|toybox" || true
       - name: Upload diagnostics (always)
         if: always()
         uses: actions/upload-artifact@v4
