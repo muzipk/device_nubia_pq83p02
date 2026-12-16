@@ -901,40 +901,39 @@ jobs:
           cd device_nubia_pq83p02/twrp_src
           set +e
           set +o pipefail
-          echo "=== doesn't matter, build single binaries ==="
-          grep -c 'linker64' out/soong/installs-twrp_pq83p02.mk 2>/dev/null || echo "installs mk: no linker64 entry"
+          source build/envsetup.sh >/dev/null 2>&1
+          lunch twrp_pq83p02-ap2a-eng >/dev/null 2>&1
+          echo "LUNCH_TARGET=$TARGET_PRODUCT"
           SYSBIN=out/target/product/pq83p02/system/bin
-          for tgt in $SYSBIN/linker64 linker; do
-            make -j4 "$tgt" > /tmp/linker_build.log 2>&1
-            echo "MAKE[$tgt]_RC=$?"
-            tail -12 /tmp/linker_build.log
+          for tgt in linker linker64; do
+            m -j4 "$tgt" > /tmp/linker_$tgt.log 2>&1
+            echo "M[$tgt]_RC=$?"
+            tail -8 /tmp/linker_$tgt.log
             if [ -e "$SYSBIN/linker64" ]; then break; fi
           done
           for t in mksh toybox; do
-            for tgt in $SYSBIN/$t $t; do
-              make -j4 "$tgt" > /tmp/${t}_build.log 2>&1
-              echo "MAKE[$tgt]_RC=$?"
+            if [ ! -e "$SYSBIN/$t" ]; then
+              m -j4 "$t" > /tmp/${t}_build.log 2>&1
+              echo "M[$t]_RC=$?"
               tail -6 /tmp/${t}_build.log
-              if [ -e "$SYSBIN/$t" ]; then break; fi
-            done
+            fi
           done
-          ls -la out/target/product/pq83p02/recovery/root/system/bin/linker64 2>/dev/null || echo "no recovery-variant linker64"
-          echo "=== system/bin listing ==="
-          ls -la out/target/product/pq83p02/system/bin/ 2>/dev/null | head -80 || true
+          ls -la "$SYSBIN" 2>/dev/null | grep -E "linker|mksh|toybox" || echo "sysbin: none of linker/mksh/toybox"
           RB=out/target/product/pq83p02/recovery/root/system/bin
+          mkdir -p "$RB"
           for f in linker64 mksh toybox; do
-            s=out/target/product/pq83p02/system/bin/$f
-            if [ -e "$s" ]; then cp -f "$s" "$RB/$f" && echo "INJ $f OK"; else echo "INJ $f MISSING"; fi
+            s=$SYSBIN/$f
+            if [ -e "$s" ]; then cp -f "$s" "$RB/$f" && echo "INJ $f OK $(stat -c %s "$RB/$f")"; else echo "INJ $f MISSING"; fi
           done
           if [ -e "$RB/mksh" ]; then ln -sf mksh "$RB/sh" && echo "INJ sh -> mksh"; fi
-          ls -la "$RB" | grep -E 'linker64|mksh|sh|toybox' || true
-          rm -f out/target/product/pq83p02/recovery.img out/target/product/pq83p02/recovery_ramdisk.img
+          ls -la "$RB" | grep -E "linker64|mksh|sh|toybox" || true
+          rm -f out/target/product/pq83p02/recovery.img out/target/product/pq83p02/ramdisk-recovery.img
           rm -rf out/target/product/pq83p02/obj/PACKAGING/recovery_intermediates
-          make recoveryimage -j4 > /tmp/recoveryimg_inj.log 2>&1
+          m recoveryimage -j4 > /tmp/recoveryimg_inj.log 2>&1
           echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
-          tail -25 /tmp/recoveryimg_inj.log
+          tail -20 /tmp/recoveryimg_inj.log
           ls -la out/target/product/pq83p02/recovery.img || echo "RECOVERY_IMG_MISSING2"
-
+          ls -la "$RB" | grep -E "linker64|mksh|sh|toybox" || true
       - name: Upload diagnostics (always)
         if: always()
         uses: actions/upload-artifact@v4
