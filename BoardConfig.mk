@@ -65,6 +65,9 @@ TARGET_USES_MKE2FS := true
 TW_THEME := landscape_hdpi
 TARGET_SCREEN_WIDTH := 1800
 TARGET_SCREEN_HEIGHT := 2880
+# 必须保持 RGBX（不带 alpha）：Soong 会把它映射成
+# -DRECOVERY_RGBX → drmModeAddFB2 的 DRM_FORMAT_XBGR8888（即 XB24），
+# 与原厂 recovery 完全一致。改成 RGBA/ABGR 会带 alpha，这块面板会花屏。
 TARGET_RECOVERY_PIXEL_FORMAT := "RGBX_8888"
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
 TW_MAX_BRIGHTNESS := 2047
@@ -94,4 +97,8 @@ TARGET_OTA_ASSERT_DEVICE := pq83p02
 TW_DEVICE_VERSION := 87
 TW_EXCLUDE_TWRPAPP := true
 TW_INCLUDE_REPACKTOOLS := true
+# 注意：这个开关对 twrp-14.1 是空操作。bootable/recovery/Android.mk 无条件
+# LOCAL_CFLAGS += -DTW_USE_NEW_MINADBD，于是 twrp.cpp 里的进程内 adb_main 被 #ifdef 掉，
+# adb 只能来自 init.rc 的 `service adbd /system/bin/adbd`：
+# ramdisk 里没有这个可执行文件，就永远不会有 adb。
 TW_USE_NEW_MINADBD := true

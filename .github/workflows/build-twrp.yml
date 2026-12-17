@@ -360,6 +360,9 @@ jobs:
                 "$DEV_TREE"/twrp_pq83p02.mk "$DEV_TREE"/vendorsetup.sh \
                 "$DEV_TREE"/*.dts "$DEV_TREE"/*.dtb \
                 "$SRC_ROOT/device/nubia/pq83p02/"
+          # recovery/root 下的 init.recovery.qcom.rc（USB gadget 初始化）必须一起进源码树，
+          # 否则 init 找不到 /init.recovery.qcom.rc，configfs 通路不会开，adbd 绑不上 UDC。
+          cp -a "$DEV_TREE"/recovery "$SRC_ROOT/device/nubia/pq83p02/"
           # recoveryimage 需要 kernel（vendor_boot 不需要，所以以前从未拷过）。
           # 仓库里只有 Image.gz，解压成未压缩 Image 供 header v4 使用。
           if [ -f "$DEV_TREE/Image.gz" ]; then
@@ -378,6 +381,19 @@ jobs:
           find "$SRC_ROOT/device" -name AndroidProducts.mk -type f > "$SRC_ROOT/out/.module_paths/AndroidProducts.mk.list"
           echo "=== AndroidProducts.mk.list ==="
           cat "$SRC_ROOT/out/.module_paths/AndroidProducts.mk.list"
+
+      - name: Apply dual-plane display fix (minuitwrp 花屏修复)
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
+        run: |
+          # 用仓库内 patches/graphics_drm.cpp 覆盖 TWRP 的 DRM 后端：
+          # 单 plane 跨双 mixer 只扫出顶部约 148 行 → 显式下发 91/126 两块 900 宽 plane。
+          SRC=minuitwrp/graphics_drm.cpp
+          cp "$GITHUB_WORKSPACE/device_nubia_pq83p02/patches/graphics_drm.cpp" \
+             "bootable/recovery/$SRC"
+          echo "=== patched markers ==="
+          grep -n "drm_bind_planes\|drmModeSetPlane\|dual_plane" "bootable/recovery/$SRC" | head -8
+          grep -c "drm_bind_planes" "bootable/recovery/$SRC" || echo "DISPLAY_FIX_MISSING"
 
       - name: Disable API compat tracking for module SDK libraries
         shell: bash
@@ -938,7 +954,11 @@ jobs:
           [ "$B" = "0" ] && echo "INJ bash MISSING_ALL"
           if [ -f "$RB/bash" ] && [ $(stat -c %s "$RB/bash") -gt 100000 ]; then ln -sf bash "$RB/sh"; echo "INJ sh to bash OK"; else echo "INJ sh SKIPPED no bash"; fi
           A=0
-          for c in $P/vendor_ramdisk/system/bin/adbd $P/system/bin/adbd $P/recovery/root/system/bin/adbd $P/root/system/bin/adbd; do
+          # 顺序很关键：adbd 有两个变体。$P/system/bin/adbd 是 system 变体，依赖 system 分区里的
+          # libssl/libcrypto/libbase，塞进只有几十个库的 recovery ramdisk 后会在 exec 时
+          # CANNOT LINK EXECUTABLE 直接退出，init 反复重启也永远起不来（表现就是无 adb、无报错）。
+          # 必须优先取 recovery 变体（Soong 的 recovery: true 变体输出在 recovery/root 下）。
+          for c in $P/recovery/root/system/bin/adbd $P/vendor_ramdisk/system/bin/adbd $P/root/system/bin/adbd; do
             if [ -f "$c" ] && [ $(stat -c %s "$c") -gt 100000 ]; then
               if [ "$A" = "0" ]; then cp -f "$c" "$RB/adbd"; chmod 755 "$RB/adbd"; A=1; echo "INJ adbd OK from $c size=$(stat -c %s "$RB/adbd")"; fi
             fi

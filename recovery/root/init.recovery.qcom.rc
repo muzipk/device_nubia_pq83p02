@@ -1,0 +1,18 @@
+# pq83p02 (SM8650 / GKI 6.1) recovery 的 USB gadget 初始化
+#
+# 背景：TWRP 自带 bootable/recovery/etc/init.rc 在 early-init 里把 sys.usb.configfs 置 0，
+# 走的是 legacy /sys/class/android_usb 通路。这颗 GKI 6.1 内核只有 configfs gadget，
+# /sys/class/android_usb 根本不存在，于是：
+#   - gadget（/config/usb_gadget/g1）不会被创建
+#   - adbd 打开 /dev/usb-ffs/adb 后没有任何 UDC 可绑定
+#   - 电脑侧完全枚举不到设备，adb devices 为空（而 TWRP 界面本身正常）
+# 因此必须由设备树把 configfs 打开，并把 UDC 名字交给 init。
+
+on early-init
+    setprop sys.usb.configfs 1
+    # 实机真值：vendor_dtb 里 usb0 = /soc/ssusb@a600000，其子节点 dwc3@a600000 即 UDC 名
+    setprop sys.usb.controller a600000.dwc3
+    # TWRP 的 init.rc 会把这些值写进 configfs 描述符（ro.* 只能在这里第一次赋值）
+    setprop ro.recovery.usb.vid 18D1
+    setprop ro.recovery.usb.adb.pid 4EE7
+    setprop ro.recovery.usb.fastboot.pid 4EE0
