@@ -451,6 +451,43 @@ jobs:
           grep -n "drm_bind_planes\|drmModeSetPlane\|dual_plane" "bootable/recovery/$SRC" | head -8
           grep -c "drm_bind_planes" "bootable/recovery/$SRC" || echo "DISPLAY_FIX_MISSING"
 
+      - name: Provide py3-stdlib python module (avbtool/mkbootimg 依赖)
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
+        run: |
+          set -euo pipefail
+          # soong 的 python_binary_host（avbtool、mkbootimg）都声明 libs: ["py3-stdlib"]，
+          # 而 py3-stdlib 定义在被裁剪掉的 external/python/cpython3 里，于是 ninja 报：
+          #   FAILED: out/soong/host/linux-x86/bin/avbtool
+          #   module avbtool missing dependencies: py3-stdlib
+          # 用 runner 自带 python3 的 stdlib 目录人造一个同名 python_library 补上这个缺口
+          # （soong 的 python launcher 本身就用系统 python3 起，stdlib 只影响可 import 的模块）。
+          SRC=$(python3 -c 'import sysconfig;print(sysconfig.get_paths()["stdlib"])')
+          echo "python stdlib: $SRC"
+          mkdir -p vendor/pq_pystdlib
+          rm -rf vendor/pq_pystdlib/lib
+          cp -a "$SRC" vendor/pq_pystdlib/lib
+          rm -rf vendor/pq_pystdlib/lib/site-packages vendor/pq_pystdlib/lib/dist-packages \
+                 vendor/pq_pystdlib/lib/test vendor/pq_pystdlib/lib/lib2to3 \
+                 vendor/pq_pystdlib/lib/idlelib vendor/pq_pystdlib/lib/tkinter \
+                 vendor/pq_pystdlib/lib/turtledemo vendor/pq_pystdlib/lib/ensurepip
+          find vendor/pq_pystdlib/lib -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+          find vendor/pq_pystdlib/lib -name '*.pyc' -delete 2>/dev/null || true
+          cat > vendor/pq_pystdlib/Android.bp <<'BP'
+          python_library {
+              name: "py3-stdlib",
+              host_supported: true,
+              srcs: ["lib/**/*.py"],
+              version: {
+                  py3: {
+                      enabled: true,
+                  },
+              },
+          }
+          BP
+          du -sh vendor/pq_pystdlib
+          ls vendor/pq_pystdlib/lib | head -8
+
       - name: Disable API compat tracking for module SDK libraries
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
