@@ -479,18 +479,19 @@ jobs:
           python3 - <<'PY2'
           import os, re, shutil
           root = 'vendor/pq_pystdlib/lib'
-          ok = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*$')
+          ok_dir = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*$')
+          ok_file = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*\.py$')
           removed = []
           for dirpath, dirnames, filenames in os.walk(root, topdown=False):
               for fn in filenames:
-                  if not ok.match(fn):
+                  if not ok_file.match(fn):
                       p = os.path.join(dirpath, fn)
                       try:
                           os.remove(p); removed.append(p)
                       except OSError:
                           pass
               for dn in dirnames:
-                  if not ok.match(dn):
+                  if not ok_dir.match(dn):
                       p = os.path.join(dirpath, dn)
                       try:
                           shutil.rmtree(p); removed.append(p + '/')
@@ -685,8 +686,8 @@ jobs:
               except Exception as e:
                   done.append('commons-cli copy failed:' + str(e))
               t = xb.read_text(encoding='utf-8')
-              t2 = t.replace('../../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar',
-                             'commons-cli-1.2.jar')
+              t2 = re.sub(r'jars:\s*\[[^\]]*commons-cli[^\]]*\]',
+                          'jars: ["commons-cli-1.2.jar"]', t, count=1) if re.search(r'commons-cli', t) else t
               if t2 != t:
                   xb.write_text(t2, encoding='utf-8')
                   done.append('xsdc commons-cli path localized')
