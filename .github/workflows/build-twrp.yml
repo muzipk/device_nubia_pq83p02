@@ -473,6 +473,33 @@ jobs:
                  vendor/pq_pystdlib/lib/turtledemo vendor/pq_pystdlib/lib/ensurepip
           find vendor/pq_pystdlib/lib -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
           find vendor/pq_pystdlib/lib -name '*.pyc' -delete 2>/dev/null || true
+          # soong 的 srcs 对路径每一段有硬校验：首字符必须是字母或下划线，后续只允许
+          # 字母/数字/下划线/连字符。stdlib 里有 __phello__.foo.py、config-3.10-x86_64-linux-gnu/
+          # 这类含 '.' 的路径，会直接报 "contains invalid subpath"。这里把所有不合规的条目删掉。
+          python3 - <<'PY2'
+          import os, re, shutil
+          root = 'vendor/pq_pystdlib/lib'
+          ok = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*$')
+          removed = []
+          for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+              for fn in filenames:
+                  if not ok.match(fn):
+                      p = os.path.join(dirpath, fn)
+                      try:
+                          os.remove(p); removed.append(p)
+                      except OSError:
+                          pass
+              for dn in dirnames:
+                  if not ok.match(dn):
+                      p = os.path.join(dirpath, dn)
+                      try:
+                          shutil.rmtree(p); removed.append(p + '/')
+                      except OSError:
+                          pass
+          print('pruned non-soong-safe paths:', len(removed))
+          for r in removed[:20]:
+              print('  -', r)
+          PY2
           cat > vendor/pq_pystdlib/Android.bp <<'BP'
           python_library {
               name: "py3-stdlib",
