@@ -16,13 +16,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        manifest: [twrp-14.1, twrp-12.1]
+        # 14.1 已验证可编过（run 50303316858 产物已归档 out/50303316858/twrp-14.1），
+        # 当前只迭代 12.1（SDK32，与能跑的 PBRP 3.7.1_12 同代），节省 runner 与时间。
+        manifest: [twrp-12.1]
     name: build-${{ matrix.manifest }}
     steps:
       - name: Checkout device tree
         uses: actions/checkout@v4
         with:
           path: device_nubia_pq83p02
+
+      - name: Decide lunch target
+        shell: bash
+        run: |
+          # twrp-12.1 的 lunch 不认 <product>-<release>-<variant> 三段式（release 概念到 A14 才有），
+          # 直接 lunch twrp_pq83p02-ap2a-eng 会报：Invalid variant: ap2a。
+          # 12.1 走两段式 product-variant，并把 COMMON_LUNCH_CHOICES 同步改掉。
+          if [ "${{ matrix.manifest }}" = "twrp-12.1" ]; then
+            sed -i 's/twrp_pq83p02-ap2a-eng/twrp_pq83p02-eng/' device_nubia_pq83p02/AndroidProducts.mk
+            echo "LUNCH_TARGET=twrp_pq83p02-eng" >> "$GITHUB_ENV"
+          else
+            echo "LUNCH_TARGET=twrp_pq83p02-ap2a-eng" >> "$GITHUB_ENV"
+          fi
+          echo "=== lunch target ==="; grep LUNCH_TARGET "$GITHUB_ENV"
+          cat device_nubia_pq83p02/AndroidProducts.mk
 
       - name: Free Disk Space
         shell: bash
@@ -776,7 +793,7 @@ jobs:
           cat out/.module_paths/AndroidProducts.mk.list 2>/dev/null || echo "(no module_paths list yet)"
           echo "=== product dirs under device/ ==="
           ls -la device/ || echo "(no device dir)"
-          lunch ${{ env.TARGET_PRODUCT }}-${{ env.TARGET_RELEASE }}-${{ env.TARGET_BUILD_VARIANT }}
+          lunch "$LUNCH_TARGET"
           # 该机 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT=true 且 A/B，
           # recovery 资源被打进 vendor_boot，make recoveryimage 展开为空目标（ninja: no work to do）。
           # 因此主目标是 vendorbootimage，recoveryimage 作为兜底同时尝试。
@@ -923,7 +940,7 @@ jobs:
           cd device_nubia_pq83p02/twrp_src
           set +e
           source build/envsetup.sh >/dev/null 2>&1
-          lunch twrp_pq83p02-ap2a-eng >/dev/null 2>&1
+          lunch "$LUNCH_TARGET" >/dev/null 2>&1
           P=out/target/product/pq83p02
           RB=$P/recovery/root/system/bin
           m -j4 linker > /tmp/b_linker.log 2>&1
