@@ -195,6 +195,7 @@ jobs:
               'external/libevent', 'external/bsdiff', 'external/puffin',
               'external/xz-embedded', 'external/modp_b64', 'external/libbrillo',
               'system/update_engine',
+              'external/okhttp', 'external/bouncycastle', 'external/apache-xml',
               # libpuffpatch 链接 libzucchini。
               'external/zucchini',
               # assemble_vintf 的 vts 测试静态库与 xsdc 的 commons-cli 都在 test/vts 系，
@@ -207,6 +208,10 @@ jobs:
               'external/dlmalloc', 'external/compiler-rt', 'external/minijail',
               # 注意：libarect 不是独立仓，它定义在 frameworks/native/libs/arect，
               # 该仓本就在保留列表内；12.1 的 libhwui host 变体问题在下面 hwui bp 补丁里处理。
+              # 12.1 的 art/build/apex/Android.bp 定义 com.android.art.host（host 版 ART apex），
+              # 其 java_libs 引用 okhttp/bouncycastle/apache-xml 三个 external 仓；
+              # 被裁掉后 soong 直接报 "java_libs: 'okhttp' is not configured to be compiled into dex"。
+              # 这三个仓都很小，直接保留比清空 art/build/apex 更安全。
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
@@ -483,7 +488,7 @@ jobs:
           #   1) ApiLibrary 跳过 ApiFile 为空的 contribution
           #   2) FlagWithInput 遇到 nil path 直接返回，不登记该输入
           python3 - <<'PY'
-          import os, pathlib, re
+          import os, pathlib, re, shutil
 
           done = []
           MANIFEST = os.environ.get('TWRP_MANIFEST', '')
@@ -568,6 +573,16 @@ jobs:
                   done.append('context.go skip-panic:' + str(hit))
               else:
                   done.append('context.go PATTERN MISS')
+
+          # twrp-12.1 的 system/tools/xsdc/Android.bp 用 java_import 引用
+          # prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar。
+          # prebuilts/tools/common/m2 是独立子仓（几 GB 的 maven 镜像），被 prebuilts 裁剪规则剔除后，
+          # soong 解析报 "module 'commons-cli-1.2' variant 'linux_glibc_common': Path is outside directory:
+          #  ../../../prebuilts/tools/common/m2/.../commons-cli-1.2.jar"，整棵树的 ninja 生成失败。
+          # xsdc 只是 host 侧 XSD 代码生成工具，TWRP recovery 完全不用，直接整目录删除（比拉 2GB m2 便宜）。
+          if pathlib.Path('system/tools/xsdc').exists():
+              shutil.rmtree('system/tools/xsdc', ignore_errors=True)
+              done.append('system/tools/xsdc removed')
 
           # twrp-12.1 的 frameworks/base/libs/hwui/Android.bp 在 cc_defaults libhwui_defaults
           # 的 target.host 段声明了 export_static_lib_headers: ['libarect']，而 libarect
