@@ -205,6 +205,11 @@ jobs:
               # libpixelflinger 的 CodeCache.cpp 直接 include ../../../../external/dlmalloc/dlmalloc.c；
               # libnetd_client 的 CFI 编译需要 external/compiler-rt/lib/cfi/cfi_blocklist.txt。
               'external/dlmalloc', 'external/compiler-rt', 'external/minijail',
+              # twrp-12.1 的 frameworks/base/libs/hwui/Android.bp 里 libhwui 声明了
+              # export_static_lib_headers: ['libarect']，libarect 被裁掉后 soong 解析直接报
+              # "Static library not in static_libs or whole_static_libs: 'libarect'"，
+              # 导致 out/soong/build.ninja 生成失败（14.1 树里没有这条引用）。
+              'external/libarect',
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
