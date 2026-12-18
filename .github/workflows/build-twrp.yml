@@ -607,6 +607,60 @@ jobs:
           # 它自身只需要 prebuilts/tools/common/m2 里的 commons-cli-1.2.jar，所以改为在裁剪白名单里
           # 保留 prebuilts/tools/common/m2（见 KEEP_PREBUILT_TOOLCHAIN）。
 
+          # (a) commons-cli：system/tools/xsdc/Android.bp:14 的 java_import 用
+          #     jars: ["../../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"]
+          #     这种**逃出模块目录**的相对路径，soong 会直接报
+          #     "module 'commons-cli-1.2' variant 'linux_glibc_common': Path is outside directory: ../../../prebuilts/..."
+          #     （jar 存在也没用，这是 soong 的路径约束）。把 jar 复制进模块目录、bp 改成模块内文件名即可。
+          xb = pathlib.Path('system/tools/xsdc/Android.bp')
+          jsrc = pathlib.Path('prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar')
+          jdst = pathlib.Path('system/tools/xsdc/commons-cli-1.2.jar')
+          if xb.exists() and jsrc.exists():
+              try:
+                  shutil.copy2(jsrc, jdst)
+              except Exception as e:
+                  done.append('commons-cli copy failed:' + str(e))
+              t = xb.read_text(encoding='utf-8')
+              t2 = t.replace('../../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar',
+                             'commons-cli-1.2.jar')
+              if t2 != t:
+                  xb.write_text(t2, encoding='utf-8')
+                  done.append('xsdc commons-cli path localized')
+              else:
+                  done.append('xsdc commons-cli path PATTERN MISS')
+          else:
+              done.append('xsdc commons-cli SKIP(bp/jar missing)')
+
+          # (b) robolectric：裁剪后 robolectric 运行时模块（android_robolectric_runtimes，来自被裁的
+          #     prebuilts/external 仓）不在依赖图里，GetDirectDepWithTag 返回 nil，
+          #     robolectric.go:199 的 runtimes.(*robolectricRuntimes) 直接 panic：
+          #     "interface conversion: blueprint.Module is nil, not *java.robolectricRuntimes"
+          #     （触发模块 SettingsLibRoboTests）。recovery 不需要任何 Robolectric 测试，
+          #     给这个取用处加 nil 守卫直接跳过该测试模块。
+          rb = pathlib.Path('build/soong/java/robolectric.go')
+          if rb.exists():
+              t = rb.read_text(encoding='utf-8')
+              marker = 'GetDirectDepWithTag("robolectric-android-all-prebuilts", roboRuntimesTag)'
+              if 'trimmed: robolectric runtimes missing' in t:
+                  done.append('robolectric nil guard already')
+              elif marker in t:
+                  lines = t.split('\n')
+                  out = []
+                  for ln in lines:
+                      out.append(ln)
+                      if marker in ln and ln.lstrip().startswith('runtimes :='):
+                          ind = ln[:len(ln) - len(ln.lstrip())]
+                          out.append(ind + '// trimmed: robolectric runtimes missing, skip this test module')
+                          out.append(ind + 'if runtimes == nil {')
+                          out.append(ind + '\treturn')
+                          out.append(ind + '}')
+                  rb.write_text('\n'.join(out), encoding='utf-8')
+                  done.append('robolectric nil guard:on')
+              else:
+                  done.append('robolectric PATTERN MISS')
+          else:
+              done.append('robolectric.go MISSING')
+
           # twrp-12.1 的 frameworks/base/libs/hwui/Android.bp 在 cc_defaults libhwui_defaults
           # 的 target.host 段声明了 export_static_lib_headers: ['libarect']，而 libarect
           # 只经由 libskia(android 变体) 的 group_static_libs 进入依赖图，host 变体里
