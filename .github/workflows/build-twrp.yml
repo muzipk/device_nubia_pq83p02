@@ -205,11 +205,8 @@ jobs:
               # libpixelflinger 的 CodeCache.cpp 直接 include ../../../../external/dlmalloc/dlmalloc.c；
               # libnetd_client 的 CFI 编译需要 external/compiler-rt/lib/cfi/cfi_blocklist.txt。
               'external/dlmalloc', 'external/compiler-rt', 'external/minijail',
-              # twrp-12.1 的 frameworks/base/libs/hwui/Android.bp 里 libhwui 声明了
-              # export_static_lib_headers: ['libarect']，libarect 被裁掉后 soong 解析直接报
-              # "Static library not in static_libs or whole_static_libs: 'libarect'"，
-              # 导致 out/soong/build.ninja 生成失败（14.1 树里没有这条引用）。
-              'external/libarect',
+              # 注意：libarect 不是独立仓，它定义在 frameworks/native/libs/arect，
+              # 该仓本就在保留列表内；12.1 的 libhwui host 变体问题在下面 hwui bp 补丁里处理。
           )
           # 构建配置硬依赖（AFDO/PGO 配置文件），soong_config.mk 会直接 include，必须保留。
           KEEP_TOOLCHAIN = (
@@ -571,6 +568,23 @@ jobs:
                   done.append('context.go skip-panic:' + str(hit))
               else:
                   done.append('context.go PATTERN MISS')
+
+          # twrp-12.1 的 frameworks/base/libs/hwui/Android.bp 在 cc_defaults libhwui_defaults
+          # 的 target.host 段声明了 export_static_lib_headers: ['libarect']，而 libarect
+          # 只经由 libskia(android 变体) 的 group_static_libs 进入依赖图，host 变体里
+          # 并不在 static_libs/whole_static_libs 中，soong 生成 ninja 时直接报
+          # "module libhwui variant linux_glibc_x86_64_static: export_static_lib_headers:
+          #  Static library not in static_libs or whole_static_libs: 'libarect'"，整棵树编不动。
+          # recovery 不需要 host 版 libhwui，删掉这条导出声明即可（仅影响头文件导出，不影响 android 变体）。
+          hw = pathlib.Path('frameworks/base/libs/hwui/Android.bp')
+          if hw.exists():
+              h = hw.read_text(encoding='utf-8')
+              h2 = re.sub(r'\n\s*export_static_lib_headers: \[\n\s*"libarect",\n\s*\],', '', h)
+              if h2 != h:
+                  hw.write_text(h2, encoding='utf-8')
+                  done.append('hwui host libarect export removed')
+              else:
+                  done.append('hwui libarect export PATTERN MISS/ALREADY')
 
           # art/build/sdk 定义 art module SDK 导出，引用了被裁掉的 external/okhttp、
           # external/apache-harmony 等测试模块。sdk 的属性校验不受
