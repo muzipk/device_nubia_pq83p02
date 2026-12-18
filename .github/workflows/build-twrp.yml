@@ -471,6 +471,8 @@ jobs:
       - name: Patch soong nil path guards
         shell: bash
         working-directory: device_nubia_pq83p02/twrp_src
+        env:
+          TWRP_MANIFEST: ${{ matrix.manifest }}
         run: |
           # 裁剪树里部分 API contribution 的 Api_file / previous_api 解析为空，
           # soong 把 nil path 交给 RuleBuilderCommand.FlagWithInput，触发
@@ -479,9 +481,16 @@ jobs:
           #   1) ApiLibrary 跳过 ApiFile 为空的 contribution
           #   2) FlagWithInput 遇到 nil path 直接返回，不登记该输入
           python3 - <<'PY'
-          import pathlib, re
+          import os, pathlib, re
 
           done = []
+          MANIFEST = os.environ.get('TWRP_MANIFEST', '')
+          # twrp-12.1 的 soong bootstrap 会把 blueprint 的 provider_test 一起编出来并执行，
+          # 而下面两处把「模块级错误」降级为「跳过」的改动，会改写 blueprint 的错误语义
+          # （TestInvalidProvidersUsage 期望报错变成了跳过），bootstrap 直接
+          # "soong bootstrap failed with: exit status 1"。12.1 树里暂无此类 panic，
+          # 故仅 14.1 应用这两段。
+          PATCH_BLUEPRINT_ERRORS = (MANIFEST != 'twrp-12.1')
 
           p = pathlib.Path('build/soong/java/java.go')
           s = p.read_text(encoding='utf-8')
@@ -533,7 +542,9 @@ jobs:
           # 清空该模块的 errs，不向 errsCh 投递错误。
           cb = pathlib.Path('build/blueprint/context.go')
           t = cb.read_text(encoding='utf-8')
-          if 'soong-trim: module panicked' in t:
+          if not PATCH_BLUEPRINT_ERRORS:
+              done.append('context.go skip-panic SKIPPED(' + MANIFEST + ')')
+          elif 'soong-trim: module panicked' in t:
               done.append('context.go already')
           else:
               ls = t.split('\n')
@@ -577,7 +588,9 @@ jobs:
           # 视为"已处理但跳过"，继续生成 ninja。
           cb2 = pathlib.Path('build/blueprint/context.go')
           t2 = cb2.read_text(encoding='utf-8')
-          if 'soong-trim: module' in t2 and 'error: ' in t2 and 'errsCh <- mctx.errs' not in t2:
+          if not PATCH_BLUEPRINT_ERRORS:
+              done.append('context.go drop-errs SKIPPED(' + MANIFEST + ')')
+          elif 'soong-trim: module' in t2 and 'error: ' in t2 and 'errsCh <- mctx.errs' not in t2:
               done.append('context.go errs already')
           else:
               ls2 = t2.split('\n')
@@ -1003,6 +1016,16 @@ jobs:
           name: diag-pq83p02-${{ matrix.manifest }}
           path: device_nubia_pq83p02/twrp_src/out/diag
           if-no-files-found: ignore
+
+      - name: Fail fast if no image produced
+        shell: bash
+        run: |
+          cd device_nubia_pq83p02/twrp_src/out/target/product/pq83p02 2>/dev/null || { echo "::error::product out dir missing"; exit 1; }
+          ls -l *.img 2>/dev/null || true
+          if ! ls recovery.img vendor_boot.img boot.img >/dev/null 2>&1; then
+            echo "::error::三个镜像都没产出（recovery/vendor_boot/boot 全缺），本轮视为编译失败"
+            exit 1
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
