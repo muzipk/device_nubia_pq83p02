@@ -196,7 +196,9 @@ jobs:
           # droidstubs / framework stubs 链硬依赖：metalava 仓提供 stub-annotations、
           # private-stub-annotations-jar 与 metalava 编译器；裁剪后 framework from-text
           # ApiLibrary 收集不到 contribution ApiFile 而 panic。必须保留。
-          KEEP_TOOLS = ('tools/metalava',)
+          # twrp-12.1 的 manifest 在 <repo-hooks> 里硬引用 platform/tools/repohooks，
+          # 被剔除后 repo sync 直接 fail-fast：project platform/tools/repohooks not found for repo-hooks。
+          KEEP_TOOLS = ('tools/metalava', 'tools/repohooks')
           # art/module 的 API 兼容跟踪 latest filegroup（prebuilt_apis 生成）来源，被 packages/ 与
           # module_sdk 剔除规则误伤，必须显式补回。
           KEEP_PREBUILT_API = (
