@@ -128,6 +128,12 @@ jobs:
           KEEP_PREBUILT_TOOLCHAIN = (
               'prebuilts/go/linux-x86', 'prebuilts/tools',
               'prebuilts/bazel/common',
+              # 注意：system/tools/xsdc 的 java_import 需要
+              # prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar，
+              # 而 TWRP minimal manifest 里**根本没有** prebuilts/tools/common/m2 这个 project
+              # （只有 prebuilts/tools），所以靠白名单补不回来；改为在 sync 之后用 curl 从 maven
+              # 仓库直接拉这一个 jar（约 50KB），见步骤 "Fetch maven artifact (commons-cli)"。
+              'prebuilts/tools/common/m2',
           )
           # soong_ui (Go) 直接依赖、落在 external/ 的 Go 库，必须保留。
           KEEP_EXTERNAL = (
@@ -379,6 +385,26 @@ jobs:
           repo sync -j4 --fail-fast
           df -h
 
+      - name: Fetch maven artifact (commons-cli)
+        shell: bash
+        working-directory: device_nubia_pq83p02
+        run: |
+          # system/tools/xsdc（注册 soong 的 xsd_config 模块类型，被大量 Android.bp 引用）
+          # 的 Android.bp 用 java_import 引入 prebuilts/tools/common/m2 里的 commons-cli-1.2.jar，
+          # 但 TWRP minimal manifest 不含 prebuilts/tools/common/m2 这个 project，裁剪后该文件不存在，
+          # soong 生成 ninja 时报
+          #   error: system/tools/xsdc/Android.bp:14:1: module "commons-cli-1.2"
+          #          variant "linux_glibc_common": Path is outside directory: ../../../prebuilts/tools/...
+          # 该 jar 只有 ~50KB，直接从 maven 中央仓/阿里云镜像补一个，避免为它同步 GB 级 maven 镜像仓。
+          D=twrp_src/prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2
+          mkdir -p "$D"
+          for U in https://repo1.maven.org/maven2/commons-cli/commons-cli/1.2/commons-cli-1.2.jar \
+                   https://maven.aliyun.com/repository/public/commons-cli/commons-cli/1.2/commons-cli-1.2.jar ; do
+            if curl -fsSL --retry 3 -o "$D/commons-cli-1.2.jar" "$U"; then echo "OK: $U"; break; fi
+          done
+          ls -l "$D"
+          md5sum "$D/commons-cli-1.2.jar"
+
       - name: Copy device tree into source tree
         shell: bash
         run: |
@@ -574,15 +600,12 @@ jobs:
               else:
                   done.append('context.go PATTERN MISS')
 
-          # twrp-12.1 的 system/tools/xsdc/Android.bp 用 java_import 引用
-          # prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar。
-          # prebuilts/tools/common/m2 是独立子仓（几 GB 的 maven 镜像），被 prebuilts 裁剪规则剔除后，
-          # soong 解析报 "module 'commons-cli-1.2' variant 'linux_glibc_common': Path is outside directory:
-          #  ../../../prebuilts/tools/common/m2/.../commons-cli-1.2.jar"，整棵树的 ninja 生成失败。
-          # xsdc 只是 host 侧 XSD 代码生成工具，TWRP recovery 完全不用，直接整目录删除（比拉 2GB m2 便宜）。
-          if pathlib.Path('system/tools/xsdc').exists():
-              shutil.rmtree('system/tools/xsdc', ignore_errors=True)
-              done.append('system/tools/xsdc removed')
+          # twrp-12.1 的 system/tools/xsdc 提供 soong 的 xsd_config 模块类型（大量 Android.bp 用它：
+          # frameworks/base/core/xsd、system/libvintf/xsd、system/apex/apexd、art/odrefresh、
+          # packages/modules/Wifi/...coex-table-parser 等），因此**不能删**——删掉后整棵树报
+          # "unrecognized module type xsd_config"。
+          # 它自身只需要 prebuilts/tools/common/m2 里的 commons-cli-1.2.jar，所以改为在裁剪白名单里
+          # 保留 prebuilts/tools/common/m2（见 KEEP_PREBUILT_TOOLCHAIN）。
 
           # twrp-12.1 的 frameworks/base/libs/hwui/Android.bp 在 cc_defaults libhwui_defaults
           # 的 target.host 段声明了 export_static_lib_headers: ['libarect']，而 libarect
