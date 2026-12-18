@@ -9,11 +9,15 @@ env:
   TARGET_PRODUCT: twrp_pq83p02
   TARGET_RELEASE: ap2a
   TARGET_BUILD_VARIANT: eng
-  TWRP_MANIFEST: twrp-14.1
 
 jobs:
   build:
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        manifest: [twrp-14.1, twrp-12.1]
+    name: build-${{ matrix.manifest }}
     steps:
       - name: Checkout device tree
         uses: actions/checkout@v4
@@ -54,7 +58,7 @@ jobs:
         run: |
           mkdir -p twrp_src
           cd twrp_src
-          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ env.TWRP_MANIFEST }}
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ matrix.manifest }}
 
       - name: Trim manifest & Repo sync
         shell: bash
@@ -977,14 +981,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: diag-pq83p02
+          name: diag-pq83p02-${{ matrix.manifest }}
           path: device_nubia_pq83p02/twrp_src/out/diag
           if-no-files-found: ignore
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: recovery-pq83p02
+          name: recovery-pq83p02-${{ matrix.manifest }}
           path: |
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/vendor_boot.img
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/boot.img
