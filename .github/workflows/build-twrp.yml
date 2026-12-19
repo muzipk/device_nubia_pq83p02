@@ -507,7 +507,6 @@ jobs:
           python_library {
               name: "py3-stdlib",
               host_supported: true,
-              stdlib: true,
               srcs: ["**/*.py"],
               version: {
                   py3: {
@@ -1133,36 +1132,76 @@ jobs:
           echo "MAKE_RECOVERYIMAGE_RC=$?"
           tail -30 /tmp/recoveryimg_build.log
           ls -la out/target/product/pq83p02/recovery.img || echo "RECOVERY_IMG_MISSING"
-          # ---- 兜底：不依赖 make 的镜像规则，直接用已编好的 host 工具拼 ----
-          # recovery/root 已经由 make recovery 生成（3037 个文件，含 twrp 二进制）；
-          # 剩下的只是 cpio+gzip 与 mkbootimg 两步，手工做就能绕开 make 图里那些
-          # 与 recovery 无关的坏模块（libchrome / py2-stdlib / py-six / update_engine…）。
+          # ---- 兜底：纯 python 自写 cpio + boot header，不依赖 mkbootfs/mkbootimg ----
+          # 上一轮证明：host 侧 mkbootfs、mkbootimg 根本没有产出（mkbootimg 的 python
+          # launcher 还因 py3-stdlib 布局报 No module named 'encodings'）。而镜像内容
+          # 其实只取决于 out/target/product/pq83p02/recovery/root 这一棵目录树 —— 自己
+          # 按 newc 格式打包 + 按 boot header v4 拼头，就能完全绕开 soong 的 python 工具链。
           P=out/target/product/pq83p02
-          if [ ! -f "$P/recovery.img" ]; then
-            echo "=== manual assembly fallback ==="
-            MB=out/host/linux-x86/bin
-            ls -la $MB/mkbootfs $MB/mkbootimg 2>/dev/null || true
-            if [ -x "$MB/mkbootfs" ] && [ -d "$P/recovery/root" ]; then
-              "$MB/mkbootfs" "$P/recovery/root" > /tmp/manual_ramdisk.cpio 2>/tmp/mkbootfs.log \
-                && echo "manual ramdisk cpio: $(stat -c%s /tmp/manual_ramdisk.cpio) bytes" \
-                || { echo "mkbootfs FAILED"; tail -5 /tmp/mkbootfs.log; }
-              gzip -9 -n -c /tmp/manual_ramdisk.cpio > "$P/recovery_ramdisk.cpio.gz" 2>/dev/null \
-                && echo "manual ramdisk gz: $(stat -c%s "$P/recovery_ramdisk.cpio.gz") bytes"
-              cp /tmp/manual_ramdisk.cpio "$P/recovery_ramdisk.cpio" 2>/dev/null || true
+          if [ -d "$P/recovery/root" ]; then
+            echo "=== manual assembly (pure python) ==="
+            echo "recovery/root files: $(find "$P/recovery/root" -type f | wc -l)"
+            cat > /tmp/mkramdisk.py <<'MKRAM'
+          import os, sys, stat, gzip, struct
+          root, out_cpio, out_gz, out_img, kernel = sys.argv[1:6]
+          buf = bytearray(); ino = 1
+          def pad4():
+              buf.extend(b'\0' * ((4 - len(buf) % 4) % 4))
+          def add(name, mode, data, nlink=1):
+              global ino
+              nm = name.encode()
+              hdr = b'070701' + b''.join(b'%08X' % v for v in (
+                  ino, mode, 0, 0, nlink, 0, len(data), 0, 0, 0, 0, len(nm) + 1, 0))
+              ino += 1
+              buf.extend(hdr); buf.extend(nm + b'\0'); pad4()
+              buf.extend(data); pad4()
+          total = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames.sort(); filenames.sort()
+              rel = '.' if dirpath == root else os.path.relpath(dirpath, root)
+              st = os.lstat(dirpath)
+              add(rel, 0o040000 | stat.S_IMODE(st.st_mode), b'')
+              for f in filenames:
+                  p2 = os.path.join(dirpath, f); r2 = os.path.relpath(p2, root)
+                  st = os.lstat(p2)
+                  if stat.S_ISLNK(st.st_mode):
+                      add(r2, 0o120000, os.readlink(p2).encode())
+                  elif stat.S_ISREG(st.st_mode):
+                      with open(p2, 'rb') as fh: d = fh.read()
+                      total += len(d)
+                      add(r2, 0o100000 | stat.S_IMODE(st.st_mode), d)
+          add('TRAILER!!!', 0, b'')
+          data = bytes(buf)
+          with open(out_cpio, 'wb') as fh: fh.write(data)
+          with open(out_gz, 'wb') as fh:
+              fh.write(gzip.compress(data, 9, mtime=0))
+          print('cpio: %d bytes, file payload: %d bytes' % (len(data), total))
+          if kernel and os.path.isfile(kernel):
+              K = open(kernel, 'rb').read(); R = open(out_gz, 'rb').read()
+              h = bytearray(1584)
+              h[0:8] = b'ANDROID!'
+              struct.pack_into('<I', h, 8, len(K))
+              struct.pack_into('<I', h, 12, len(R))
+              struct.pack_into('<I', h, 16, (15 << 25))
+              struct.pack_into('<I', h, 20, 1584)
+              struct.pack_into('<I', h, 40, 4)
+              cmd = b'console=ttyMSM0,115200n8 androidboot.hardware=qcom buildvariant=eng'
+              h[44:44 + len(cmd)] = cmd
+              struct.pack_into('<I', h, 1580, 0)
+              img = bytes(h) + K + R
+              img += b'\0' * ((4096 - len(img) % 4096) % 4096)
+              with open(out_img, 'wb') as fh: fh.write(img)
+              print('recovery.img: %d bytes (kernel %d, ramdisk %d)' % (len(img), len(K), len(R)))
+          MKRAM
               K=../../../../device/nubia/pq83p02/Image.gz
-              [ -f "$K" ] || K=$(find "$GITHUB_WORKSPACE/device_nubia_pq83p02" -name 'Image*' | head -1)
-              echo "kernel: $K ($(stat -c%s "$K" 2>/dev/null) bytes)"
-              if [ -x "$MB/mkbootimg" ] && [ -f "$K" ]; then
-                "$MB/mkbootimg" --kernel "$K" --ramdisk "$P/recovery_ramdisk.cpio.gz" \
-                  --pagesize 4096 --header_version 4 --os_version 15.0.0 --os_patch_level 2025-08 \
-                  --cmdline "console=ttyMSM0,115200n8 androidboot.hardware=qcom buildvariant=eng" \
-                  --output "$P/recovery_manual.img" 2>/tmp/mkbootimg.log \
-                  && echo "manual recovery.img: $(stat -c%s "$P/recovery_manual.img") bytes" \
-                  || { echo "mkbootimg FAILED"; tail -20 /tmp/mkbootimg.log; }
-              fi
-            else
-              echo "manual assembly skipped (mkbootfs/recovery.root missing)"
-            fi
+            [ -f "$K" ] || K=$(find "$GITHUB_WORKSPACE/device_nubia_pq83p02" -name 'Image*' 2>/dev/null | head -1)
+            echo "kernel: $K ($(stat -c%s "$K" 2>/dev/null) bytes)"
+            python3 /tmp/mkramdisk.py "$P/recovery/root" /tmp/manual.cpio \
+              "$P/recovery_ramdisk.cpio.gz" "$P/recovery_manual.img" "$K" \
+              && cp /tmp/manual.cpio "$P/recovery_ramdisk.cpio" \
+              || echo "PY_MKRAMDISK_FAILED"
+          else
+            echo "manual assembly skipped (recovery/root missing)"
           fi
           ls -la "$P"/*manual* "$P"/*.cpio* 2>/dev/null || true
           echo "=== all images in product out ==="
