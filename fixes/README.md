@@ -4,7 +4,7 @@
 **自建 TWRP 3.7.1_14-87** 的全部后处理修复。所有修复均在「CI 产出的 ramdisk + PBRP 的 boot header /
 vbmeta / AVB footer 外壳」上重打包（100 MiB，AVB signed），不依赖移植版 PBRP 本体。
 
-最终可用版本：**adb9b**，备份见本仓库 Release `twrp-adb9b`。
+最终可用版本：**adb12**，备份见本仓库 Release `twrp-adb12`。
 
 ## 修复清单
 
@@ -16,6 +16,8 @@ vbmeta / AVB footer 外壳」上重打包（100 MiB，AVB signed），不依赖�
 | adb8 | 冷启动仍无触摸：init 拒绝启动服务，dmesg `has incorrect label or no domain transition from u:r:init:s0` | 给 `twrp_input_fix` 加 `seclabel u:r:recovery:s0`（恢复模式 init 强制要求 seclabel） | `tools/gen_adb8.py` |
 | adb7 | 官方主题字体小/缩放怪/无中文 | 注入竖屏主题 `twres/ui.xml`（portrait_hdpi）、`portrait.xml`、57 张图片、`zh_CN.xml`、`DroidSansFallback.ttf`；`.twrps` 加 `tw_language=zh_CN` | `tools/gen_adb7.py`、`theme_portrait/` |
 | adb9/9b | ① CPU 0.0°C ② 时间 1970 ③ 无电量显示 | 见下节 | `tools/gen_adb9.py`、`scripts/`、`health/` |
+| adb10/11c | 电量动态刷新 + ADC 校准 | health 服务重启刷新；QBG ADC +476mV；新 SOC 曲线 | `tools/gen_adb10.py`、`tools/gen_adb11c.py` |
+| adb12 | 分区挂载大量红字：mapper/system_ext 等 No such file、by-name/metadata/userdata Block device required、无法挂载存储、找不到 /system_root | 修正 `twrp.fstab` 列顺序（fs_mgr `<src> <mnt_point>`），logical+slotselect 解析到 `/dev/block/mapper/*_a`；`/system_root` 作为 system 挂载点；init early-init 补 `/dev/block/bootdevice/by-name -> /dev/block/by-name` 软链，让 vendor fstab 的 `/dev/block/bootdevice/by-name/userdata` 可挂载；数据分区 f2fs 正常挂载 | `twrp.fstab`、`recovery/root/init.recovery.qcom.rc`、`tools/gen_adb12.py` |
 
 ## adb9b 三项修复细节
 
@@ -103,3 +105,24 @@ fastboot reboot        # 因 misc BCB=boot-recovery，重启直接进 recovery
 - adb11c 修复：`V_batt = avg(3 次×间隔 1s 的 vbat_sns_qbg) + 476000µV`；重定 OCV→SOC 表：`3400:0 3500:5 3600:12 3700:22 3800:35 3900:50 4000:65 4090:76 4140:79 4200:83 4300:90 4400:96 4450:100`（四舍五入）；容量变化需连续 2 轮确认且距上次重启 ≥2 轮才重启 health 服务，抑制 ADC 噪声抖动。
 - 验证：系统 79% 时 TWRP `healthd: battery l=78 v=4119 t=30.0 h=1 st=2 chg=`、fake battery 78/Charging/4120570µV，误差 1%；时间/CPU 温度/adb 正常。镜像 md5 `e3d30c9b1133482aba4eed04b094e8f9`，脚本 `tools/gen_adb11c.py`。
 - 说明：ADC 瞬时噪声 ±10–25mV（约 ±1%），百分比仍为电压法估算；校准过程未触碰受保护分区，`misc` 已恢复 `misc_bootrecovery.img`。
+
+
+## adb12：修复分区挂载 / ADB Sideload 页大量红字（2026-12-19）
+
+- 现象：进入 ADB Sideload 页红字刷屏：`挂载 "/dev/block/mapper/system_ext" 失败 (No such file or directory)`（vendor/product/odm 同），
+  `挂载 "/dev/block/by-name/metadata|userdata" 失败 (Block device required)`，`/metadata` 失败，`无法挂载存储`，`找不到分区路径 "/system_root"`。
+- 根因 1：设备树 `twrp.fstab` 前两列写反了。TWRP/fs_mgr 要 `<src> <mnt_point> <type> <mnt_flags> <fs_mgr_flags>`，
+  原文件写成 `<mount_point> <src>`，TWRP 把 `/dev/block/by-name/metadata`、`userdata` 当成 mount point 建了目录，
+  反而遮住了 ueventd 的 by-name 软链；并把动态分区名当成设备名。真实逻辑分区已映射为 `/dev/block/mapper/system_a` 等（带 `_a` 后缀），
+  必须 `slotselect,logical` 才会解析。system 是 EROFS，挂载点应为 `/system_root`。
+- 根因 2：TWRP 还会读 vendor ramdisk `/first_stage_ramdisk/fstab.qcom` 生成 `/etc/additional.fstab`，其中 userdata 路径是
+  `/dev/block/bootdevice/by-name/userdata`；本机 recovery 无 `/dev/block/bootdevice` 软链，导致 `/data` 挂载 `Invalid argument`。
+  在 `init.recovery.qcom.rc` 的 `on early-init` 先 `mkdir /dev/block`（init 的 mkdir 不递归），再建
+  `/dev/block/bootdevice/by-name -> /dev/block/by-name` 软链即可（不触碰任何分区内容）。
+- 实机验证（先 `/system_root -> /dev/block/dm-2` EROFS 785MB，再 /data、/metadata）：
+  - `/dev/block/by-name/metadata -> sda10`、`userdata -> sda12`，`/dev/block/bootdevice/by-name` 软链存在；
+  - `/data`（/dev/block/sda12 f2fs，227GB）挂载成功，`/sdcard` 可列出 DCIM/Download 等目录，MTP 添加 Internal Storage；
+  - `/metadata`（/dev/block/sda10 f2fs）挂载成功；`/system_root` 识别为 dm-2（785MB 已用）；recovery.log 无挂载失败；
+  - 电量 77% / Charging、CPU 31.1°C、时间 2026-12-19 22:12 CST（偏移文件仍有效）、触摸固件 `nvt_update_firmware success` 正常。
+- 镜像：`recovery_twrp_adb12.img`，md5 `eb618d81871921f128b4e59101f41703`，sha256 见 `sha256sums-adb12.txt`；脚本 `tools/gen_adb12.py`。
+- 注：改动仅涉及 ramdisk fstab/init rc，未触碰 modemst1/modemst2/fsg/fsc/ztecfg/persist 等分区。

@@ -1,11 +1,13 @@
-system    /dev/block/mapper/system     ext4  defaults  defaults
-system_ext /dev/block/mapper/system_ext ext4 defaults  defaults
-vendor    /dev/block/mapper/vendor     ext4  defaults  defaults
-product   /dev/block/mapper/product    ext4  defaults  defaults
-odm       /dev/block/mapper/odm        ext4  defaults  defaults
-boot      /dev/block/by-name/boot      emmc  defaults  defaults
-dtbo      /dev/block/by-name/dtbo      emmc  defaults  defaults
-recovery  /dev/block/by-name/recovery  emmc  defaults  defaults
-metadata  /dev/block/by-name/metadata  ext4  defaults  defaults
-data      /dev/block/by-name/userdata  f2fs  defaults  defaults
-usb-otg   /dev/block/sda1              auto  defaults  defaults
+# Fixed by adb12: fs_mgr format <src> <mnt_point> <type> <mnt_flags> <fs_mgr_flags>
+# Old file had first two columns reversed (<mnt_point> <src>), so TWRP tried to mount
+# devices named "system"/"metadata" onto paths like /dev/block/by-name/metadata.
+system     /system_root erofs ro wait,slotselect,logical
+system_ext /system_ext erofs ro wait,slotselect,logical
+vendor     /vendor     erofs ro wait,slotselect,logical
+product    /product    erofs ro wait,slotselect,logical
+odm        /odm        erofs ro wait,slotselect,logical
+/dev/block/by-name/boot     /boot     emmc defaults slotselect
+/dev/block/by-name/dtbo     /dtbo     emmc defaults slotselect
+/dev/block/by-name/recovery /recovery emmc defaults slotselect
+/dev/block/by-name/metadata /metadata f2fs noatime,nosuid,nodev,discard wait
+/dev/block/by-name/userdata /data     f2fs noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier wait

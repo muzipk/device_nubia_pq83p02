@@ -9,6 +9,10 @@
 # 因此必须由设备树把 configfs 打开，并把 UDC 名字交给 init。
 
 on early-init
+    # adb12: stock vendor fstab uses /dev/block/bootdevice/by-name/userdata
+    mkdir /dev/block 0755 root root
+    mkdir /dev/block/bootdevice 0755 root root
+    symlink /dev/block/by-name /dev/block/bootdevice/by-name
     setprop sys.usb.configfs 1
     # 实机真值：vendor_dtb 里 usb0 = /soc/ssusb@a600000，其子节点 dwc3@a600000 即 UDC 名
     setprop sys.usb.controller a600000.dwc3
