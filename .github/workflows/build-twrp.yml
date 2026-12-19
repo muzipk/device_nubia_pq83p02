@@ -1301,15 +1301,24 @@ jobs:
         run: |
           cd device_nubia_pq83p02/twrp_src/out/target/product/pq83p02 2>/dev/null || { echo "::error::product out dir missing"; exit 1; }
           ls -l *.img 2>/dev/null || true
-          # 镜像或 ramdisk 任一存在即视为本轮有可用产物（Windows 侧还要用 PBRP header
-          # 重打包，ramdisk 才是真正需要的东西）。
-          if ! ls recovery.img vendor_boot.img boot.img recovery_ramdisk.cpio.gz >/dev/null 2>&1; then
+          # 镜像或 ramdisk 任一存在即视为有可用产物。
+          # 注意：不能写成 `ls a b c d` —— 多参数 ls 只要有一个不存在就返回非零，
+          # 上一轮 recovery.img(26MB) 明明存在却被判成"都没产出"。必须逐个 -e 判定。
+          FOUND=0
+          for f in recovery.img recovery_manual.img vendor_boot.img boot.img \
+                   recovery_ramdisk.cpio.gz recovery_ramdisk.cpio; do
+            if [ -e "$f" ]; then
+              echo "PRESENT $f $(stat -c%s "$f") bytes"
+              FOUND=1
+            fi
+          done
+          if [ "$FOUND" = "0" ]; then
             echo "::error::镜像与 ramdisk 都没产出，本轮视为编译失败"
             exit 1
           fi
-          ls -l recovery_ramdisk.cpio recovery_ramdisk.cpio.gz 2>/dev/null || true
 
       - name: Upload artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: recovery-pq83p02-${{ matrix.manifest }}
@@ -1320,5 +1329,5 @@ jobs:
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery_manual.img
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery_ramdisk.cpio.gz
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery_ramdisk.cpio
-          if-no-files-found: warn
+          if-no-files-found: ignore
 
