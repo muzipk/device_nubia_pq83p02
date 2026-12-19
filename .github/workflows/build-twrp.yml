@@ -1193,8 +1193,12 @@ jobs:
               with open(out_img, 'wb') as fh: fh.write(img)
               print('recovery.img: %d bytes (kernel %d, ramdisk %d)' % (len(img), len(K), len(R)))
           MKRAM
-              K=../../../../device/nubia/pq83p02/Image.gz
-            [ -f "$K" ] || K=$(find "$GITHUB_WORKSPACE/device_nubia_pq83p02" -name 'Image*' 2>/dev/null | head -1)
+              # kernel 必须取 make 已拷到产品目录的那份（$P/kernel, ~14MB）；
+          # 上一轮 find -name 'Image*' 命中了 art/test/ImageLayoutB(4KB) 垃圾文件。
+            K=$P/kernel
+            if [ ! -f "$K" ]; then
+              K=$(find "$GITHUB_WORKSPACE/device_nubia_pq83p02" \( -name 'Image.gz' -o -name 'Image' \) -size +1M 2>/dev/null | grep -v '/art/' | head -1)
+            fi
             echo "kernel: $K ($(stat -c%s "$K" 2>/dev/null) bytes)"
             python3 /tmp/mkramdisk.py "$P/recovery/root" /tmp/manual.cpio \
               "$P/recovery_ramdisk.cpio.gz" "$P/recovery_manual.img" "$K" \
@@ -1268,6 +1272,21 @@ jobs:
           echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
           tail -12 /tmp/b_rec2.log
           ls -la $P/recovery.img || true
+          # ---- 注入后再打一次包（含 linker64/bash/adbd/toybox）----
+          K=$P/kernel
+          if [ ! -f "$K" ]; then
+            K=$(find "$GITHUB_WORKSPACE/device_nubia_pq83p02" \( -name 'Image.gz' -o -name 'Image' \) -size +1M 2>/dev/null | grep -v '/art/' | head -1)
+          fi
+          echo "repack kernel: $K ($(stat -c%s "$K" 2>/dev/null) bytes)"
+          if [ -f /tmp/mkramdisk.py ] && [ -d "$P/recovery/root" ]; then
+            python3 /tmp/mkramdisk.py "$P/recovery/root" /tmp/inj.cpio \
+              "$P/recovery_ramdisk.cpio.gz" "$P/recovery.img" "$K" \
+              || echo "REPACK_FAILED"
+            [ -f /tmp/inj.cpio ] && cp /tmp/inj.cpio "$P/recovery_ramdisk.cpio"
+          else
+            echo "REPACK_SKIPPED (mkramdisk.py or recovery/root missing)"
+          fi
+          ls -la $P/recovery.img $P/recovery_ramdisk.cpio.gz $P/recovery_ramdisk.cpio 2>/dev/null || true
 
       - name: Upload diagnostics (always)
         if: always()
@@ -1282,10 +1301,13 @@ jobs:
         run: |
           cd device_nubia_pq83p02/twrp_src/out/target/product/pq83p02 2>/dev/null || { echo "::error::product out dir missing"; exit 1; }
           ls -l *.img 2>/dev/null || true
-          if ! ls recovery.img vendor_boot.img boot.img >/dev/null 2>&1; then
-            echo "::error::三个镜像都没产出（recovery/vendor_boot/boot 全缺），本轮视为编译失败"
+          # 镜像或 ramdisk 任一存在即视为本轮有可用产物（Windows 侧还要用 PBRP header
+          # 重打包，ramdisk 才是真正需要的东西）。
+          if ! ls recovery.img vendor_boot.img boot.img recovery_ramdisk.cpio.gz >/dev/null 2>&1; then
+            echo "::error::镜像与 ramdisk 都没产出，本轮视为编译失败"
             exit 1
           fi
+          ls -l recovery_ramdisk.cpio recovery_ramdisk.cpio.gz 2>/dev/null || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
