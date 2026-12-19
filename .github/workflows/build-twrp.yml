@@ -507,6 +507,7 @@ jobs:
           python_library {
               name: "py3-stdlib",
               host_supported: true,
+              stdlib: true,
               srcs: ["**/*.py"],
               version: {
                   py3: {
@@ -1120,10 +1121,50 @@ jobs:
           rm -rf out/target/product/pq83p02/obj/PACKAGING/recovery_intermediates
           set +e
           set +o pipefail
+          # 内核拷贝规则依赖 host depmod，而 trimmed 树里没有生成它的规则（ninja: missing and no known rule）。
+          # depmod 只是给 kernel modules 建索引，这里不需要 → 放个空壳让 ninja 满足输入。
+          if [ ! -x out/host/linux-x86/bin/depmod ]; then
+            mkdir -p out/host/linux-x86/bin
+            printf '#!/bin/sh\nexit 0\n' > out/host/linux-x86/bin/depmod
+            chmod +x out/host/linux-x86/bin/depmod
+            echo "depmod: stub created"
+          fi
           make recoveryimage -j4 > /tmp/recoveryimg_build.log 2>&1
           echo "MAKE_RECOVERYIMAGE_RC=$?"
           tail -30 /tmp/recoveryimg_build.log
           ls -la out/target/product/pq83p02/recovery.img || echo "RECOVERY_IMG_MISSING"
+          # ---- 兜底：不依赖 make 的镜像规则，直接用已编好的 host 工具拼 ----
+          # recovery/root 已经由 make recovery 生成（3037 个文件，含 twrp 二进制）；
+          # 剩下的只是 cpio+gzip 与 mkbootimg 两步，手工做就能绕开 make 图里那些
+          # 与 recovery 无关的坏模块（libchrome / py2-stdlib / py-six / update_engine…）。
+          P=out/target/product/pq83p02
+          if [ ! -f "$P/recovery.img" ]; then
+            echo "=== manual assembly fallback ==="
+            MB=out/host/linux-x86/bin
+            ls -la $MB/mkbootfs $MB/mkbootimg 2>/dev/null || true
+            if [ -x "$MB/mkbootfs" ] && [ -d "$P/recovery/root" ]; then
+              "$MB/mkbootfs" "$P/recovery/root" > /tmp/manual_ramdisk.cpio 2>/tmp/mkbootfs.log \
+                && echo "manual ramdisk cpio: $(stat -c%s /tmp/manual_ramdisk.cpio) bytes" \
+                || { echo "mkbootfs FAILED"; tail -5 /tmp/mkbootfs.log; }
+              gzip -9 -n -c /tmp/manual_ramdisk.cpio > "$P/recovery_ramdisk.cpio.gz" 2>/dev/null \
+                && echo "manual ramdisk gz: $(stat -c%s "$P/recovery_ramdisk.cpio.gz") bytes"
+              cp /tmp/manual_ramdisk.cpio "$P/recovery_ramdisk.cpio" 2>/dev/null || true
+              K=../../../../device/nubia/pq83p02/Image.gz
+              [ -f "$K" ] || K=$(find "$GITHUB_WORKSPACE/device_nubia_pq83p02" -name 'Image*' | head -1)
+              echo "kernel: $K ($(stat -c%s "$K" 2>/dev/null) bytes)"
+              if [ -x "$MB/mkbootimg" ] && [ -f "$K" ]; then
+                "$MB/mkbootimg" --kernel "$K" --ramdisk "$P/recovery_ramdisk.cpio.gz" \
+                  --pagesize 4096 --header_version 4 --os_version 15.0.0 --os_patch_level 2025-08 \
+                  --cmdline "console=ttyMSM0,115200n8 androidboot.hardware=qcom buildvariant=eng" \
+                  --output "$P/recovery_manual.img" 2>/tmp/mkbootimg.log \
+                  && echo "manual recovery.img: $(stat -c%s "$P/recovery_manual.img") bytes" \
+                  || { echo "mkbootimg FAILED"; tail -20 /tmp/mkbootimg.log; }
+              fi
+            else
+              echo "manual assembly skipped (mkbootfs/recovery.root missing)"
+            fi
+          fi
+          ls -la "$P"/*manual* "$P"/*.cpio* 2>/dev/null || true
           echo "=== all images in product out ==="
           ls -la out/target/product/pq83p02/*.img 2>&1 || true
           ls -la out/target/product/pq83p02/
@@ -1215,5 +1256,8 @@ jobs:
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/vendor_boot.img
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/boot.img
             device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery.img
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery_manual.img
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery_ramdisk.cpio.gz
+            device_nubia_pq83p02/twrp_src/out/target/product/pq83p02/recovery_ramdisk.cpio
           if-no-files-found: warn
 
