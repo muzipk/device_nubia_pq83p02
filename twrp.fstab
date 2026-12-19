@@ -9,5 +9,7 @@ odm        /odm        erofs ro wait,slotselect,logical
 /dev/block/by-name/boot     /boot     emmc defaults slotselect
 /dev/block/by-name/dtbo     /dtbo     emmc defaults slotselect
 /dev/block/by-name/recovery /recovery emmc defaults slotselect
+# adb13: TWRP needs /misc in fstab to clear BCB (boot-recovery) on startup/reboot, otherwise ABL loops back to recovery
+/dev/block/by-name/misc     /misc     emmc defaults defaults
 /dev/block/by-name/metadata /metadata f2fs noatime,nosuid,nodev,discard wait
 /dev/block/by-name/userdata /data     f2fs noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier wait

@@ -1,10 +1,10 @@
-# pq83p02 自建 TWRP：实机修复集（adb3 → adb9b）
+# pq83p02 自建 TWRP：实机修复集（adb3 → adb13）
 
 本目录记录并复现从 CI 产物（`workflow run 50303316858`，`twrp-14.1` success）到实机可用的
 **自建 TWRP 3.7.1_14-87** 的全部后处理修复。所有修复均在「CI 产出的 ramdisk + PBRP 的 boot header /
 vbmeta / AVB footer 外壳」上重打包（100 MiB，AVB signed），不依赖移植版 PBRP 本体。
 
-最终可用版本：**adb12**，备份见本仓库 Release `twrp-adb12`。
+最终可用版本：**adb13**，备份见本仓库 Release `twrp-adb13`。
 
 ## 修复清单
 
@@ -17,6 +17,7 @@ vbmeta / AVB footer 外壳」上重打包（100 MiB，AVB signed），不依赖�
 | adb7 | 官方主题字体小/缩放怪/无中文 | 注入竖屏主题 `twres/ui.xml`（portrait_hdpi）、`portrait.xml`、57 张图片、`zh_CN.xml`、`DroidSansFallback.ttf`；`.twrps` 加 `tw_language=zh_CN` | `tools/gen_adb7.py`、`theme_portrait/` |
 | adb9/9b | ① CPU 0.0°C ② 时间 1970 ③ 无电量显示 | 见下节 | `tools/gen_adb9.py`、`scripts/`、`health/` |
 | adb10/11c | 电量动态刷新 + ADC 校准 | health 服务重启刷新；QBG ADC +476mV；新 SOC 曲线 | `tools/gen_adb10.py`、`tools/gen_adb11c.py` |
+| adb13 | TWRP「重启系统」仍回到 TWRP（无法进 Android 桌面） | 根因：`misc` 分区 offset 0 残留 BCB `boot-recovery`，但 `twrp.fstab` 缺少 `/misc` 条目，TWRP 启动/重启时日志报 `failed to find /misc partition`，无法清 BCB，ABL 看到 BCB 又进 recovery。在 fstab 加 `/dev/block/by-name/misc /misc emmc defaults defaults` 后，TWRP 启动自动清前 2048B BCB（offset 32768 的 ZTE 私有 15B 保留），重启正常进入 Android 15 | `twrp.fstab`、`tools/gen_adb13.py` |
 | adb12 | 分区挂载大量红字：mapper/system_ext 等 No such file、by-name/metadata/userdata Block device required、无法挂载存储、找不到 /system_root | 修正 `twrp.fstab` 列顺序（fs_mgr `<src> <mnt_point>`），logical+slotselect 解析到 `/dev/block/mapper/*_a`；`/system_root` 作为 system 挂载点；init early-init 补 `/dev/block/bootdevice/by-name -> /dev/block/by-name` 软链，让 vendor fstab 的 `/dev/block/bootdevice/by-name/userdata` 可挂载；数据分区 f2fs 正常挂载 | `twrp.fstab`、`recovery/root/init.recovery.qcom.rc`、`tools/gen_adb12.py` |
 
 ## adb9b 三项修复细节
@@ -126,3 +127,17 @@ fastboot reboot        # 因 misc BCB=boot-recovery，重启直接进 recovery
   - 电量 77% / Charging、CPU 31.1°C、时间 2026-12-19 22:12 CST（偏移文件仍有效）、触摸固件 `nvt_update_firmware success` 正常。
 - 镜像：`recovery_twrp_adb12.img`，md5 `eb618d81871921f128b4e59101f41703`，sha256 见 `sha256sums-adb12.txt`；脚本 `tools/gen_adb12.py`。
 - 注：改动仅涉及 ramdisk fstab/init rc，未触碰 modemst1/modemst2/fsg/fsc/ztecfg/persist 等分区。
+
+## adb13：修复「重启系统」仍回到 TWRP（清 BCB）
+
+- 现象：TWRP 中点击「重启系统」后没有进入 Android 桌面，仍回到 TWRP。
+- 根因：`/dev/block/by-name/misc`（sda3，2MB）offset 0 残留 `boot-recovery\0...`（BCB）；`twrp.fstab` 没有 `/misc` 条目，
+  TWRP 日志 `I:failed to find /misc partition`，不能清除 BCB。重启后 ABL 读到 BCB 又选择 recovery，形成循环。
+- 修复：4 个 fstab 副本（`etc/twrp.fstab`、`etc/recovery.fstab`、`system/etc/recovery.fstab`、`twrp.fstab`）增加
+  `/dev/block/by-name/misc /misc emmc defaults defaults`。其余 adb12/11c 修复不变。
+- 实机验证（PDNT010000001690，adb13 刷入 recovery_a，slot a）：
+  - TWRP 日志出现 `I:Processing '/misc'`、`/misc | /dev/block/sda3 | Size: 2MB`，`failed to find /misc partition` 消失；
+  - `/misc` 前 2048B 已清零，offset 32768 私有 15B（`02 b0 0a 74 56 ...`）保持原样；
+  - 从 TWRP 重启后成功进入 Android 15：`adb devices` 变为 `device product:CN_PQ83P02`，`sys.boot_completed=1`，前台 `com.android.launcher/.Launcher`。
+- 镜像：`recovery_twrp_adb13.img`，md5 `1b6da93c32cf3dc668547b2fb14d90b8`，sha256 见 `sha256sums-adb13.txt`；脚本 `tools/gen_adb13.py`。
+- 注：仅改 ramdisk fstab，未触碰 modemst1/modemst2/fsg/fsc/ztecfg/persist 等分区。
