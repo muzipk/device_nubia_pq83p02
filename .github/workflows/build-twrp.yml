@@ -1070,6 +1070,19 @@ jobs:
           set +o pipefail
           make recovery -j4 -k > /tmp/recovery_build.log 2>&1
           echo "MAKE_RECOVERY_RC=$?"
+          # ---- 显式补编核心模块 ----
+          # run 50440095414 的 artifact 解包核对：recovery/root 只有 3037 文件（14.1 能跑的
+          # 那份是 3321），缺 /init、/system/bin/init、/system/bin/recovery(2.4MB 主程序)、
+          # /system/bin/sh、/system/bin/bash，twrp 只剩 11KB（toybox 副本）。
+          # 根因：ninja 在 98% 撞到无关模块（libvold/update_engine_sideload 缺 libchrome、
+          # fc_sort 缺 py2-stdlib）就整体停下，核心二进制第一次链接根本没跑。
+          # 按模块名单独 m，不带上那些无关依赖。
+          for t in init_second_stage recovery bash toybox linker64 adbd minadbd; do
+            m -j4 "$t" > "/tmp/bm_$t.log" 2>&1
+            echo "M[$t]_RC=$?"
+            grep -E 'FAILED:|^error:|missing dependencies' "/tmp/bm_$t.log" | head -3 || true
+          done
+          ls -la out/target/product/pq83p02/recovery/root/system/bin/ 2>/dev/null | grep -E ' init$|recovery$|bash$|twrp$' || echo "CORE_BINS_STILL_MISSING"
           echo "=== recovery build: error lines ==="
           grep -nE 'FAILED:|ninja: error|error:|No rule to make|missing and no known' /tmp/recovery_build.log | head -80 || true
           echo "=== recovery build: last 60 lines ==="
@@ -1138,6 +1151,45 @@ jobs:
           # 其实只取决于 out/target/product/pq83p02/recovery/root 这一棵目录树 —— 自己
           # 按 newc 格式打包 + 按 boot header v4 拼头，就能完全绕开 soong 的 python 工具链。
           P=out/target/product/pq83p02
+          RR=$P/recovery/root
+          RB=$RR/system/bin
+          # ---- 核心件兜底补齐（对齐 14.1 能跑那份 ramdisk 的结构）----
+          # 14.1 可用 ramdisk 必备件：/init -> /system/bin/init、/system/bin/init(2.5MB)、
+          # /system/bin/recovery(2.4MB TWRP 主程序)、/system/bin/sh -> bash、/system/bin/bash(1MB)、
+          # /system/bin/adbd(2.1MB)、/system/bin/linker64(1.7MB)、prop.default。
+          mkdir -p "$RB" "$RR/sbin" "$RR/etc/firmware"
+          prep_pick() {
+            dst=$1; min=$2; shift 2
+            for c in "$@"; do
+              if [ -f "$c" ] && [ "$(stat -c%s "$c")" -gt "$min" ]; then
+                cp -f "$c" "$dst"; chmod 755 "$dst"
+                echo "PREP $(basename "$dst") OK from $c size=$(stat -c%s "$dst")"; return 0
+              fi
+            done
+            echo "PREP $(basename "$dst") MISSING_ALL"; return 1
+          }
+          prep_pick "$RB/init" 500000 "$RB/init" "$P/system/bin/init" "$P/root/system/bin/init"
+          prep_pick "$RB/recovery" 500000 "$RB/recovery" "$P/system/bin/recovery" "$P/symbols/recovery/root/system/bin/recovery"
+          prep_pick "$RB/bash" 100000 "$P/system/bin/bash" "$P/system/system_ext/bin/bash" "$RB/bash"
+          prep_pick "$RB/adbd" 500000 "$RB/adbd" "$P/root/system/bin/adbd"
+          prep_pick "$RB/linker64" 500000 "$RB/linker64" "$P/system/bin/linker64" "$P/system/bin/bootstrap/linker64"
+          # twrp 若仍是 11KB 的 toybox 副本，用 recovery 主程序顶上（TWRP 12.1 两者等价）
+          if [ -f "$RB/recovery" ] && [ "$(stat -c%s "$RB/twrp" 2>/dev/null || echo 0)" -lt 500000 ]; then
+            cp -f "$RB/recovery" "$RB/twrp"; chmod 755 "$RB/twrp"; echo "PREP twrp <- recovery size=$(stat -c%s "$RB/twrp")"
+          fi
+          [ -f "$RB/bash" ] && { ln -sfn bash "$RB/sh"; echo "PREP sh -> bash"; }
+          ln -sfn /system/bin/init "$RR/init"
+          ln -sfn /system/bin/sh "$RR/sbin/sh"
+          ln -sfn /system/bin/bash "$RR/sbin/bash"
+          if [ ! -f "$RR/prop.default" ]; then
+            for c in $P/system/build.prop $P/root/prop.default; do
+              if [ -f "$c" ]; then cp -f "$c" "$RR/prop.default"; echo "PREP prop.default from $c size=$(stat -c%s "$RR/prop.default")"; break; fi
+            done
+          fi
+          echo "=== recovery/root core sanity（打包前） ==="
+          for f in init system/bin/init system/bin/recovery system/bin/sh system/bin/bash system/bin/adbd system/bin/linker64 system/bin/twrp prop.default; do
+            if [ -e "$RR/$f" ] || [ -L "$RR/$f" ]; then echo "OK   $f size=$(stat -c%s "$RR/$f" 2>/dev/null) link=$(readlink "$RR/$f" 2>/dev/null)"; else echo "MISS $f"; fi
+          done
           if [ -d "$P/recovery/root" ]; then
             echo "=== manual assembly (pure python) ==="
             echo "recovery/root files: $(find "$P/recovery/root" -type f | wc -l)"
@@ -1246,7 +1298,7 @@ jobs:
           [ "$LK" = "0" ] && echo "INJ linker64 MISSING_ALL"
           rm -f "$RB/sh" "$RB/bash"
           B=0
-          for c in $P/vendor_ramdisk/system/bin/bash $P/system/bin/bash $P/root/system/bin/bash $P/recovery/root/system/bin/bash; do
+          for c in $P/vendor_ramdisk/system/bin/bash $P/system/bin/bash $P/system/system_ext/bin/bash $P/root/system/bin/bash $P/recovery/root/system/bin/bash; do
             if [ -f "$c" ] && [ $(stat -c %s "$c") -gt 100000 ]; then
               if [ "$B" = "0" ]; then cp -f "$c" "$RB/bash"; chmod 755 "$RB/bash"; B=1; echo "INJ bash OK from $c size=$(stat -c %s "$RB/bash")"; fi
             fi
@@ -1287,6 +1339,38 @@ jobs:
             echo "REPACK_SKIPPED (mkramdisk.py or recovery/root missing)"
           fi
           ls -la $P/recovery.img $P/recovery_ramdisk.cpio.gz $P/recovery_ramdisk.cpio 2>/dev/null || true
+          # ---- 打包后硬核对：cpio 里核心件是否真在（只告警，不再用判据把 artifact 判没）----
+          echo "=== ramdisk sanity (cpio 内容) ==="
+          python3 - <<'PY'
+          import os
+          p = 'out/target/product/pq83p02/recovery_ramdisk.cpio'
+          d = open(p, 'rb').read() if os.path.exists(p) else b''
+          off = 0; found = {}
+          while off + 110 <= len(d):
+              h = d[off:off+110]
+              if h[:6] not in (b'070701', b'070702'):
+                  break
+              f = lambda i: int(h[6+i*8:6+i*8+8], 16)
+              fs = f(6); ns = f(11)
+              name = d[off+110:off+110+ns-1].decode('utf-8', 'replace')
+              off += 110 + ns; off = (off + 3) & ~3
+              body = d[off:off+fs] if fs < 200 else b''
+              off += fs; off = (off + 3) & ~3
+              if name == 'TRAILER!!!':
+                  break
+              found[name] = (fs, body)
+          for k, mv in [('init', 0), ('system/bin/init', 500000), ('system/bin/recovery', 500000),
+                        ('system/bin/sh', 0), ('system/bin/bash', 100000), ('system/bin/adbd', 500000),
+                        ('system/bin/linker64', 500000), ('prop.default', 0)]:
+              v = found.get(k)
+              if v is None:
+                  print('SANITY MISS ', k)
+              elif mv and v[0] < mv:
+                  print('SANITY SMALL', k, v[0])
+              else:
+                  print('SANITY OK   ', k, v[0], v[1].decode('utf-8', 'replace')[:40] if v[1].startswith(b'/') else '')
+          print('SANITY total entries', len(found))
+          PY
 
       - name: Upload diagnostics (always)
         if: always()
