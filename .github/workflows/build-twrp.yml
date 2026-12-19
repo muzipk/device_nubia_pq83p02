@@ -464,21 +464,23 @@ jobs:
           # （soong 的 python launcher 本身就用系统 python3 起，stdlib 只影响可 import 的模块）。
           SRC=$(python3 -c 'import sysconfig;print(sysconfig.get_paths()["stdlib"])')
           echo "python stdlib: $SRC"
+          rm -rf vendor/pq_pystdlib
           mkdir -p vendor/pq_pystdlib
-          rm -rf vendor/pq_pystdlib/lib
-          cp -a "$SRC" vendor/pq_pystdlib/lib
-          rm -rf vendor/pq_pystdlib/lib/site-packages vendor/pq_pystdlib/lib/dist-packages \
-                 vendor/pq_pystdlib/lib/test vendor/pq_pystdlib/lib/lib2to3 \
-                 vendor/pq_pystdlib/lib/idlelib vendor/pq_pystdlib/lib/tkinter \
-                 vendor/pq_pystdlib/lib/turtledemo vendor/pq_pystdlib/lib/ensurepip
-          find vendor/pq_pystdlib/lib -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
-          find vendor/pq_pystdlib/lib -name '*.pyc' -delete 2>/dev/null || true
+          # 必须把 stdlib 内容直接铺在模块根目录：soong 嵌进 launcher 的路径是相对模块目录的，
+          # 若多套一层 lib/，运行时 python 在 <exe>/internal/stdlib 下找不到 encodings 直接 Fatal。
+          cp -a "$SRC"/. vendor/pq_pystdlib/
+          rm -rf vendor/pq_pystdlib/site-packages vendor/pq_pystdlib/dist-packages \
+                 vendor/pq_pystdlib/test vendor/pq_pystdlib/lib2to3 \
+                 vendor/pq_pystdlib/idlelib vendor/pq_pystdlib/tkinter \
+                 vendor/pq_pystdlib/turtledemo vendor/pq_pystdlib/ensurepip
+          find vendor/pq_pystdlib -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+          find vendor/pq_pystdlib -name '*.pyc' -delete 2>/dev/null || true
           # soong 的 srcs 对路径每一段有硬校验：首字符必须是字母或下划线，后续只允许
           # 字母/数字/下划线/连字符。stdlib 里有 __phello__.foo.py、config-3.10-x86_64-linux-gnu/
           # 这类含 '.' 的路径，会直接报 "contains invalid subpath"。这里把所有不合规的条目删掉。
           python3 - <<'PY2'
           import os, re, shutil
-          root = 'vendor/pq_pystdlib/lib'
+          root = 'vendor/pq_pystdlib'
           ok_dir = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*$')
           ok_file = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*\.py$')
           removed = []
@@ -505,7 +507,7 @@ jobs:
           python_library {
               name: "py3-stdlib",
               host_supported: true,
-              srcs: ["lib/**/*.py"],
+              srcs: ["**/*.py"],
               version: {
                   py3: {
                       enabled: true,
@@ -514,7 +516,7 @@ jobs:
           }
           BP
           du -sh vendor/pq_pystdlib
-          ls vendor/pq_pystdlib/lib | head -8
+          ls vendor/pq_pystdlib | head -8
 
       - name: Disable API compat tracking for module SDK libraries
         shell: bash
@@ -998,6 +1000,7 @@ jobs:
             mkdir -p "out/target/product/pq83p02/root/$d"
           done
           mkdir -p out/target/product/pq83p02/system
+          mkdir -p out/target/product/pq83p02/vendor_ramdisk
           # 先确认 recovery 模块存在，并显式构建它，让 TWRP 二进制进入 recovery/root，
           # 否则 ramdisk 为空、vendor_boot.img 只有 12KB 全零壳。
           echo "=== recovery module presence ==="
@@ -1025,7 +1028,8 @@ jobs:
           # xsdc 真实路径是 system/tools/xsdc（不是 external/xsdc）
           XBP=system/tools/xsdc/Android.bp
           if [ -f "$XBP" ] && ! grep -q 'name: "commons-cli-1.2"' "$XBP" 2>/dev/null; then
-            printf '\njava_import {\n    name: "commons-cli-1.2",\n    host_supported: true,\n    jars: ["../../../prebuilts/tools/common/m2/repository/commons-cli/commons-cli/1.2/commons-cli-1.2.jar"],\n}\n' >> "$XBP"
+            cp -f "$M2/commons-cli-1.2.jar" system/tools/xsdc/commons-cli-1.2.jar 2>/dev/null || true
+            printf '\njava_import {\n    name: "commons-cli-1.2",\n    host_supported: true,\n    jars: ["commons-cli-1.2.jar"],\n}\n' >> "$XBP"
             echo "commons-cli-1.2: java_import appended to $XBP"
           else
             echo "commons-cli-1.2: xsdc bp unavailable or already defined"
