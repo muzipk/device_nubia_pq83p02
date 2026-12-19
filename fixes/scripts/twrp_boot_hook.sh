@@ -1,9 +1,10 @@
 #!/system/bin/sh
-# adb9 TWRP boot hook: input rescan, CPU temp, RTC time restore/persist, fake battery + health HAL
+# adb10 TWRP boot hook: input rescan, CPU temp, RTC time restore/persist, live fake battery (QBG vadc + iin) + health HAL restart on change
 T=/system/bin/toybox
 D=/system/bin
 FL=/tmp/fake_ps/battery
 OFFFILE=/metadata/twrp_time_offset
+IIO=/sys/bus/iio/devices/iio:device0
 
 $T sleep 8
 
@@ -84,30 +85,54 @@ if ! $T grep -q " /sys/class/power_supply " /proc/mounts 2>/dev/null; then
   $T mount --bind /tmp/fake_ps /sys/class/power_supply 2>/dev/null
 fi
 
-capof() {
+read_uv() {
+  v=$($T cat $IIO/in_voltage_pm8550b_vbat_sns_qbg_input 2>/dev/null)
+  case "$v" in ''|*[!0-9]*) ;; *) echo "$v"; return;; esac
   v=$($T cat $VZ/temp 2>/dev/null)
-  case "$v" in ''|*[!0-9]*) echo 50; return;; esac
-  $D/awk -v v="$v" 'BEGIN{
+  case "$v" in ''|*[!0-9]*) echo 3700000; return;; esac
+  echo $((v * 1000))
+}
+
+capof() {
+  $D/awk -v uv="$1" 'BEGIN{
+    v = uv / 1000;
     split("3400 3500 3600 3700 3800 3900 4000 4100 4200 4300 4400", vs, " ");
     split("0 5 12 22 35 50 65 78 88 95 100", pc, " ");
     if (v <= vs[1]) { print 0; exit }
     if (v >= vs[11]) { print 100; exit }
     for (i = 1; i < 11; i++) if (v <= vs[i+1]) { printf "%d\n", pc[i] + (pc[i+1] - pc[i]) * (v - vs[i]) / (vs[i+1] - vs[i]); exit }
-    print 50
+    print 50;
   }'
 }
 
+CUR_C=15
+CUR_ST=Discharging
 update_batt() {
-  if [ -n "$VZ" ]; then
-    v=$($T cat $VZ/temp 2>/dev/null)
-    case "$v" in ''|*[!0-9]*) v=3700;; esac
-    c=$(capof)
-    echo "$c" > $FL/capacity
-    echo $((v * 1000)) > $FL/voltage_now
-    echo 300 > $FL/temp
-  fi
+  uv=$(read_uv)
+  case "$uv" in ''|*[!0-9]*) uv=3700000;; esac
+  c=$(capof "$uv")
+  case "$c" in ''|*[!0-9]*) c=50;; esac
+  iin=$($T cat $IIO/in_current_pm8550b_iin_fb_input 2>/dev/null)
+  case "$iin" in ''|*[!0-9]*) iin=0;; esac
+  if [ "$iin" -ge 100000 ]; then st=Charging; else st=Discharging; fi
+  CUR_C=$c
+  CUR_ST=$st
+  echo "$c" > $FL/capacity
+  echo "$st" > $FL/status
+  echo "$uv" > $FL/voltage_now
+  echo 300 > $FL/temp
+}
+LAST_C=
+LAST_ST=
+SINCE_RESTART=0
+restart_health() {
+  $D/toolbox setprop ctl.stop twrp_health >/dev/null 2>&1
+  $T sleep 1
+  $D/toolbox setprop ctl.start twrp_health >/dev/null 2>&1
 }
 update_batt
+LAST_C=$CUR_C
+LAST_ST=$CUR_ST
 
 # --- input rescan (same timing as adb8)
 $T touch /dev/input
@@ -124,7 +149,16 @@ $D/toolbox setprop ctl.start twrp_health >/dev/null 2>&1
 # --- background loop: refresh fake battery & persist RTC->real time offset once clock is valid
 while true; do
   $T sleep 10
+  SINCE_RESTART=$((SINCE_RESTART+1))
   update_batt
+  if [ "$CUR_C" != "$LAST_C" ] || [ "$CUR_ST" != "$LAST_ST" ]; then
+    if [ "$SINCE_RESTART" -ge 3 ]; then
+      LAST_C=$CUR_C
+      LAST_ST=$CUR_ST
+      SINCE_RESTART=0
+      restart_health
+    fi
+  fi
   if $T grep -q " /metadata " /proc/mounts 2>/dev/null; then
     MOUNTED=1
   else

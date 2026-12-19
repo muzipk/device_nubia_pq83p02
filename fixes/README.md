@@ -85,3 +85,14 @@ fastboot reboot        # 因 misc BCB=boot-recovery，重启直接进 recovery
 - `scripts/`：从 `gen_adb9.py` 抽出的开机钩子 `/twrp_input_fix.sh` 与 `/twrp_health.sh`。
 - `docs/`：历史构建结论与早期补丁。
 - `keys/avb4096.pem`：本地测试签名密钥。
+## adb10：电池动态刷新 + 充电状态（2026-12-19）
+
+- health HAL 启动时只采样一次 `power_supply` 并缓存；实验改 fake battery 为 42/Charging 后等待 666s dmesg 无新行，
+  而 `toolbox setprop ctl.stop twrp_health; sleep 1; ctl.start twrp_health` 会立即重采样（dmesg 出现
+  `healthd: battery l=42 v=4100 t=30.0 h=1 st=2 chg=`），且 TWRP 每秒重新查询不受影响。
+- `/twrp_input_fix.sh` 改为：电压读 IIO PM8550B QBG `in_voltage_pm8550b_vbat_sns_qbg_input`（µV，thermal vbat 回退），
+  充电状态按 `in_current_pm8550b_iin_fb_input` ≥ 100 mA 判 Charging（接电脑实测 448–451 mA）；
+  后台每 10s 更新 fake battery，容量/状态变化且距上次重启 ≥30s 时重启 `twrp_health` 服务刷新。
+- 实机：`healthd: battery l=13 v=3617 t=30.0 h=1 st=2 chg=`；fake battery 13 / Charging / 3617709 µV；
+  时间、CPU 温度、adb 均正常。镜像 md5 `26869af72c0940a1db6a47560c892536`，重打包脚本 `tools/gen_adb10.py`。
+- 局限：百分比仍为电压分段曲线估算（非库仑计）；充电状态基于输入电流阈值。
