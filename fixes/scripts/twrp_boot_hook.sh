@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# adb10 TWRP boot hook: input rescan, CPU temp, RTC time restore/persist, live fake battery (QBG vadc + iin) + health HAL restart on change
+# adb11 TWRP boot hook: adb10 + calibrated battery voltage (QBG vadc +476mV offset, 3-sample avg) and calibrated SOC curve (anchored to Android fuel gauge)
 T=/system/bin/toybox
 D=/system/bin
 FL=/tmp/fake_ps/battery
@@ -86,21 +86,34 @@ if ! $T grep -q " /sys/class/power_supply " /proc/mounts 2>/dev/null; then
 fi
 
 read_uv() {
-  v=$($T cat $IIO/in_voltage_pm8550b_vbat_sns_qbg_input 2>/dev/null)
-  case "$v" in ''|*[!0-9]*) ;; *) echo "$v"; return;; esac
+  # adb11 calibration: raw PM8550B QBG vadc reads ~476 mV below the real battery voltage
+  # (verified against Android power_supply battery/voltage_now while charging 0.85-0.88A:
+  #  ADC 3.692-3.732 V vs voltage_now 4.169-4.210 V, diff 476+-2 mV). Average 3 reads.
+  s=0
+  n=0
+  for k in 1 2 3; do
+    v=$($T cat $IIO/in_voltage_pm8550b_vbat_sns_qbg_input 2>/dev/null)
+    case "$v" in ''|*[!0-9]*) ;; *) s=$((s + v)); n=$((n + 1));; esac
+    if [ "$k" -lt 3 ]; then $T sleep 1; fi
+  done
+  if [ "$n" -gt 0 ]; then
+    echo $((s / n + 476000))
+    return
+  fi
   v=$($T cat $VZ/temp 2>/dev/null)
-  case "$v" in ''|*[!0-9]*) echo 3700000; return;; esac
-  echo $((v * 1000))
+  case "$v" in ''|*[!0-9]*) echo 4000000; return;; esac
+  echo $((v * 1000 + 476000))
 }
 
 capof() {
   $D/awk -v uv="$1" 'BEGIN{
     v = uv / 1000;
-    split("3400 3500 3600 3700 3800 3900 4000 4100 4200 4300 4400", vs, " ");
-    split("0 5 12 22 35 50 65 78 88 95 100", pc, " ");
+    split("3400 3500 3600 3700 3800 3900 4000 4090 4140 4200 4300 4400 4450", vs, " ");
+    split("0 5 12 22 35 50 65 76 79 83 90 96 100", pc, " ");
+    n = 13;
     if (v <= vs[1]) { print 0; exit }
-    if (v >= vs[11]) { print 100; exit }
-    for (i = 1; i < 11; i++) if (v <= vs[i+1]) { printf "%d\n", pc[i] + (pc[i+1] - pc[i]) * (v - vs[i]) / (vs[i+1] - vs[i]); exit }
+    if (v >= vs[n]) { print 100; exit }
+    for (i = 1; i < n; i++) if (v <= vs[i+1]) { printf "%.0f\n", pc[i] + (pc[i+1] - pc[i]) * (v - vs[i]) / (vs[i+1] - vs[i]); exit }
     print 50;
   }'
 }
@@ -109,7 +122,7 @@ CUR_C=15
 CUR_ST=Discharging
 update_batt() {
   uv=$(read_uv)
-  case "$uv" in ''|*[!0-9]*) uv=3700000;; esac
+  case "$uv" in ''|*[!0-9]*) uv=4000000;; esac
   c=$(capof "$uv")
   case "$c" in ''|*[!0-9]*) c=50;; esac
   iin=$($T cat $IIO/in_current_pm8550b_iin_fb_input 2>/dev/null)
@@ -125,6 +138,9 @@ update_batt() {
 LAST_C=
 LAST_ST=
 SINCE_RESTART=0
+PEND_C=
+PEND_ST=
+PEND_N=0
 restart_health() {
   $D/toolbox setprop ctl.stop twrp_health >/dev/null 2>&1
   $T sleep 1
@@ -151,11 +167,25 @@ while true; do
   $T sleep 10
   SINCE_RESTART=$((SINCE_RESTART+1))
   update_batt
-  if [ "$CUR_C" != "$LAST_C" ] || [ "$CUR_ST" != "$LAST_ST" ]; then
-    if [ "$SINCE_RESTART" -ge 3 ]; then
+  if [ "$CUR_C" = "$LAST_C" ] && [ "$CUR_ST" = "$LAST_ST" ]; then
+    PEND_C=
+    PEND_ST=
+    PEND_N=0
+  else
+    if [ "$CUR_C" = "$PEND_C" ] && [ "$CUR_ST" = "$PEND_ST" ]; then
+      PEND_N=$((PEND_N + 1))
+    else
+      PEND_C=$CUR_C
+      PEND_ST=$CUR_ST
+      PEND_N=1
+    fi
+    if [ "$PEND_N" -ge 2 ] && [ "$SINCE_RESTART" -ge 2 ]; then
       LAST_C=$CUR_C
       LAST_ST=$CUR_ST
       SINCE_RESTART=0
+      PEND_C=
+      PEND_ST=
+      PEND_N=0
       restart_health
     fi
   fi

@@ -96,3 +96,10 @@ fastboot reboot        # 因 misc BCB=boot-recovery，重启直接进 recovery
 - 实机：`healthd: battery l=13 v=3617 t=30.0 h=1 st=2 chg=`；fake battery 13 / Charging / 3617709 µV；
   时间、CPU 温度、adb 均正常。镜像 md5 `26869af72c0940a1db6a47560c892536`，重打包脚本 `tools/gen_adb10.py`。
 - 局限：百分比仍为电压分段曲线估算（非库仑计）；充电状态基于输入电流阈值。
+
+## adb11c：电量校准（2026-12-19）
+
+- 对照 Android NebulaAIOS（临时 `misc_clearbcb.img` 启动）的真实 fuel gauge：capacity 77→79%、`voltage_now/voltage_ocv` 4.169→4.210V、充电 0.85–0.88A、`charge_full=8862mAh`、`charge_full_design=10100mAh`、`voltage_max=4.45V`；同时读 PM8550B QBG `in_voltage_pm8550b_vbat_sns_qbg_input` 为 3.692–3.732V，29 点采样差值均值 476.2mV（±5mV）。recovery 低电流 raw ADC 3.617–3.665V 加 476mV 即 4.09–4.14V。
+- adb11c 修复：`V_batt = avg(3 次×间隔 1s 的 vbat_sns_qbg) + 476000µV`；重定 OCV→SOC 表：`3400:0 3500:5 3600:12 3700:22 3800:35 3900:50 4000:65 4090:76 4140:79 4200:83 4300:90 4400:96 4450:100`（四舍五入）；容量变化需连续 2 轮确认且距上次重启 ≥2 轮才重启 health 服务，抑制 ADC 噪声抖动。
+- 验证：系统 79% 时 TWRP `healthd: battery l=78 v=4119 t=30.0 h=1 st=2 chg=`、fake battery 78/Charging/4120570µV，误差 1%；时间/CPU 温度/adb 正常。镜像 md5 `e3d30c9b1133482aba4eed04b094e8f9`，脚本 `tools/gen_adb11c.py`。
+- 说明：ADC 瞬时噪声 ±10–25mV（约 ±1%），百分比仍为电压法估算；校准过程未触碰受保护分区，`misc` 已恢复 `misc_bootrecovery.img`。
