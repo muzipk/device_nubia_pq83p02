@@ -1,0 +1,87 @@
+# pq83p02 自建 TWRP：实机修复集（adb3 → adb9b）
+
+本目录记录并复现从 CI 产物（`workflow run 50303316858`，`twrp-14.1` success）到实机可用的
+**自建 TWRP 3.7.1_14-87** 的全部后处理修复。所有修复均在「CI 产出的 ramdisk + PBRP 的 boot header /
+vbmeta / AVB footer 外壳」上重打包（100 MiB，AVB signed），不依赖移植版 PBRP 本体。
+
+最终可用版本：**adb9b**，备份见本仓库 Release `twrp-adb9b`。
+
+## 修复清单
+
+| 版本 | 问题 | 修复方案 | 代码 |
+|---|---|---|---|
+| adb3/4 | 触摸不工作、adb 起不来 | `init.recovery.usb.rc` 固定 `sys.usb.controller=a600000.dwc3`、configfs=1；`prop.default` 加 `ro.adb.secure=0`；补 `system/etc/ld.config.txt`、`passwd`、`group`、`ueventd.rc`；把 `novatek_ts_fw.bin`（245760B）同时放到 `system/etc/firmware/` 与 `vendor/firmware/` 并修正 cpio 父目录顺序 | `tools/gen_adb3.py`、`tools/gen_adb4.py` |
+| adb5 | 自动熄屏 | `.twrps`（根目录 `/.twrps`，TWRP 在 settings path 未初始化时读相对路径）写入 `tw_screen_timeout_secs=0`、`tw_no_screen_timeout=1`、`tw_brightness=512` | `tools/gen_adb5.py` |
+| adb6 | 冷启动触摸丢失（`/dev/input` mtime 同秒竞态，`ev_init` 只开到 event0..6） | `init.recovery.usb.rc` 定义 `service twrp_input_fix`（`on boot` 启动），`/twrp_input_fix.sh` 在开机 8s/14s 两次 `toybox touch /dev/input`，使 TWRP 重扫输入设备 | `tools/gen_adb6.py` |
+| adb8 | 冷启动仍无触摸：init 拒绝启动服务，dmesg `has incorrect label or no domain transition from u:r:init:s0` | 给 `twrp_input_fix` 加 `seclabel u:r:recovery:s0`（恢复模式 init 强制要求 seclabel） | `tools/gen_adb8.py` |
+| adb7 | 官方主题字体小/缩放怪/无中文 | 注入竖屏主题 `twres/ui.xml`（portrait_hdpi）、`portrait.xml`、57 张图片、`zh_CN.xml`、`DroidSansFallback.ttf`；`.twrps` 加 `tw_language=zh_CN` | `tools/gen_adb7.py`、`theme_portrait/` |
+| adb9/9b | ① CPU 0.0°C ② 时间 1970 ③ 无电量显示 | 见下节 | `tools/gen_adb9.py`、`scripts/`、`health/` |
+
+## adb9b 三项修复细节
+
+1. **CPU 温度**：`recovery` 硬编码读 `/sys/class/thermal/thermal_zone0/temp`，本机 zone0=`socd` 恒 0。
+   开机钩子扫描 `thermal_zone*/type` 找 `cpuss-0`（或含 cpu/cpuss 的 zone），
+   `toybox mount --bind $zone/temp /sys/class/thermal/thermal_zone0/temp`，实测 26–30°C 实时刷新。
+2. **时间**：RTC（rtc-pm8xxx）起始计数约 19xxxx 秒（1970-01-03），`hwclock -w` ENODEV 不可写；
+   但 RTC 跨重启连续走时。方案：开机钩子动态查找 metadata 分区（遍历 `/sys/class/block/sd*/uevent`
+   匹配 `PARTNAME=metadata`——UFS LUN 枚举顺序会变，出现过 `sda10`/`sdb10`，不能写死）→
+   `mount -t f2fs -o rw $dev /metadata` → 若 RTC < 1704067200 且存在 `/metadata/twrp_time_offset`，
+   则 `toybox date -u -s @$((RTC+OFF))`。后台每 10s 若检测到系统时间已有效而 RTC 仍为 1970，
+   把 `NOW-RTC` 写回该文件持久化（11 字节，仅写 metadata 分区）。`.twrps` 追加
+   `tw_time_zone=CST-8`、`tw_time_zone_guisel=CST-8;CST,M3.2.0,M11.1.0`、`tw_time_zone_guioffset=0`、
+   `tw_time_zone_guidst=0`、`tw_military_time=1`（24 小时制）。首次无 offset 时需 adb 设一次时间。
+3. **电量**：TWRP `GetBatteryInfo()` 走 AIDL `android.hardware.health.IHealth/default`（先
+   `AServiceManager_isDeclared`，再 HIDL）。原 ramdisk 缺 `system/bin/bootstrap/linker64` → servicemanager
+   无法 exec；补上后放入原厂 recovery 的 `android.hardware.health-service.qti_recovery`（AIDL V2）+
+   VINTF 清单（`system/etc/vintf/manifest.xml` 与 `manifest/android.hardware.health-service.qti.xml`）+
+   原厂 `android.hardware.health-V2-ndk.so`（私有目录 `system/etc/healthlib64/`，通过
+   `/twrp_health.sh` 设 `LD_LIBRARY_PATH` 后 exec，避免覆盖 TWRP 自带 lib64）。本机无 battery
+   power_supply 节点（只有 `policy`，ADSP/充电驱动未注册电池），钩子读 `vbat` thermal zone（mV），
+   按分段曲线 3400mV→0% … 4400mV→100% 估算容量，在 `/tmp/fake_ps/battery/` 建
+   `type=Battery,present=1,status=Discharging,capacity,voltage_now(µV),temp=300` 并
+   `bind mount /tmp/fake_ps /sys/class/power_supply`，每 10s 刷新。
+   局限：电量为电压估算近似值，非库仑计真值；状态固定放电，无充电 `+`。
+
+## 构建方法
+
+```bash
+# 依赖：python3 + lz4（pip install lz4），以及 CI run 50303316858 twrp-14.1 的原始 ramdisk.cpio
+# 以及解包 PBRP/自制 v7 得到的 ramdisk_v7.cpio、recovery_twrp_14.1_v7.img（仅取前 4096B boot header）
+export PQ_BASE=/path/to/workspace/          # 目录下放 out/build/ramdisk_v7.cpio、out/theme_portrait、out/pbrp_parts/novatek_ts_fw.bin、out/adb9_src/*
+python3 fixes/tools/gen_adb9.py             # -> out/build/recovery_twrp_adb9b.img (100 MiB, AVB signed)
+```
+
+`gen_adb9.py` 默认 `BASE=/home/user/Doubao/chats/38460817345988098/`（原工作机路径），可用环境变量
+`PQ_BASE` 覆盖。签名使用测试密钥 `keys/avb4096.pem`（仅用于本机测试 AVB footer，非生产密钥）。
+
+## 刷机 / 兜底
+
+```powershell
+adb reboot bootloader
+fastboot flash recovery_a D:\pq_flash\recovery_twrp_adb9b.img
+fastboot flash misc D:\pq_flash\misc_bootrecovery.img
+fastboot set_active a
+fastboot reboot        # 因 misc BCB=boot-recovery，重启直接进 recovery
+```
+
+失败兜底：`fastboot set_active a; fastboot reboot`，刷回已验证 PBRP `recovery_touch_avb.img` 到 `recovery_a`。
+**严禁触碰** modemst1/modemst2/fsg/fsc/ztecfg/persist 分区。
+
+## 实机验证（adb9b，serial PDNT010000001690）
+
+- adb 在线；`/tmp/recovery.log` 两次 `I:Reloading input devices`；中文竖屏。
+- `thermal_zone0/temp` 26400–29900 实时；`battery/capacity=15`、`voltage_now=3637000`、`status=Discharging`。
+- dmesg：`android.hardware.health-service.qti_recovery: default: Hal init done`、
+  `healthd: battery l=15 v=3637 t=30.0 h=1 st=3 chg=`；servicemanager 每秒
+  `Found android.hardware.health.IHealth/default in framework VINTF manifest`。
+- 冷启动后系统时间 2026-12-19 12:53 UTC（北京时间 20:53 CST，24 小时制），`/metadata/twrp_time_offset=1797487954`。
+
+## 目录
+
+- `tools/`：各版本重打包脚本（`gen_adb3..9.py`）、PBRP rc 覆盖（`pbrp_rc/`）、`avbtool.py` 等。
+- `theme_portrait/`：竖屏中文主题素材（ui.xml / portrait.xml / images / languages / fonts）。
+- `health/`：原厂 recovery 的 health HAL 服务与 `android.hardware.health-V2-ndk.so`。
+- `firmware/novatek_ts_fw.bin`：Novatek 触摸固件（245760B）。
+- `scripts/`：从 `gen_adb9.py` 抽出的开机钩子 `/twrp_input_fix.sh` 与 `/twrp_health.sh`。
+- `docs/`：历史构建结论与早期补丁。
+- `keys/avb4096.pem`：本地测试签名密钥。
