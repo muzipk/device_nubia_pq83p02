@@ -112,6 +112,11 @@ jobs:
           )
           # soong_ui (Go) 直接依赖、落在 external/ 的 Go 库，必须保留。
           KEEP_EXTERNAL = (
+              # Rust modules (keystore2, aconfig, libflags) depend on the `libcxx`
+              # Rust helper module; trimming external/rust/* dropped it and made
+              # those crates fail with "missing dependencies: libcxx".
+              'external/rust/cxx', 'external/rust/autocxx',
+              'external/rust/beto-rust', 'external/rust/pica',
               'external/golang-protobuf', 'external/starlark-go', 'external/go-cmp',
               'external/spdx-tools',
               # NDK 模块 first_version/versions 标签经 build/bazel 加载 skylib，必须保留。
@@ -874,7 +879,9 @@ jobs:
           set +e
           set +o pipefail
           make recovery -j4 -k > /tmp/recovery_build.log 2>&1
-          echo "MAKE_RECOVERY_RC=$?"
+          MRC=$?
+          echo "MAKE_RECOVERY_RC=$MRC"
+          echo "$MRC" > /tmp/recovery_build_rc
           echo "=== recovery build: error lines ==="
           grep -nE 'FAILED:|ninja: error|error:|No rule to make|missing and no known' /tmp/recovery_build.log | head -80 || true
           echo "=== recovery build: last 60 lines ==="
@@ -993,6 +1000,32 @@ jobs:
           echo "MAKE_RECOVERYIMAGE_INJ_RC=$?"
           tail -12 /tmp/b_rec2.log
           ls -la $P/recovery.img || true
+
+      - name: Verify real recovery binary was produced (fail-fast)
+        shell: bash
+        working-directory: device_nubia_pq83p02/twrp_src
+        run: |
+          set -e
+          MRC=$(cat /tmp/recovery_build_rc 2>/dev/null || echo 1)
+          echo "MAKE_RECOVERY_RC=$MRC"
+          RBIN=out/target/product/pq83p02/recovery/root/system/bin/recovery
+          if [ "$MRC" != "0" ]; then
+            echo "ERROR: make recovery failed (rc=$MRC); refusing to treat incomplete ramdisk as success"
+            exit 1
+          fi
+          if [ ! -f "$RBIN" ]; then
+            echo "ERROR: $RBIN missing after successful make recovery"
+            exit 1
+          fi
+          SZ=$(stat -c%s "$RBIN")
+          echo "recovery binary size: $SZ"
+          if [ "$SZ" -lt 500000 ]; then
+            echo "ERROR: recovery binary suspiciously small ($SZ bytes)"
+            exit 1
+          fi
+          ls -la out/target/product/pq83p02/recovery.img out/target/product/pq83p02/vendor_boot.img 2>/dev/null || true
+          # Make sure the packed ramdisk actually contains the freshly built binary
+          echo "recovery root sha256: $(sha256sum "$RBIN" | cut -d' ' -f1)"
 
       - name: Upload diagnostics (always)
         if: always()
