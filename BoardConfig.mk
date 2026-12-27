@@ -83,6 +83,15 @@ RECOVERY_SDCARD_ON_DATA := true
 BOARD_ROOT_EXTRA_SYMLINKS :=
 
 # ---------------------------------------------------------------
+
+# ---------------------------------------------------------------
+# adb17 / v88: FBE + metadata encryption decryption
+# ---------------------------------------------------------------
+TW_INCLUDE_CRYPTO := true
+TW_INCLUDE_CRYPTO_FBE := true
+TW_INCLUDE_FBE_METADATA_DECRYPT := true
+TW_USE_FSCRYPT_POLICY := 2
+
 # MTP（v87 修复项）
 # 说明：TW_INCLUDE_MTP �?TWRP 14.1 中不存在（旧版本设备树的写法）�?
 # MTP �?libtwrpmtp-ffs 默认编入，只有显式设�?TW_EXCLUDE_MTP := true 才会被关闭�?
@@ -94,7 +103,7 @@ TW_MTP_DEVICE := "/dev/mtp"
 # 其它
 # ---------------------------------------------------------------
 TARGET_OTA_ASSERT_DEVICE := pq83p02
-TW_DEVICE_VERSION := 87
+TW_DEVICE_VERSION := 88
 TW_EXCLUDE_TWRPAPP := true
 TW_INCLUDE_REPACKTOOLS := true
 # 注意：这个开关对 twrp-14.1 是空操作。bootable/recovery/Android.mk 无条件
