@@ -1008,6 +1008,10 @@ jobs:
             done
           fi
           ls -la "$SL/libsysutils.so" 2>/dev/null || echo "INJ libsysutils MISSING"
+          # Crypto build links module-SDK/prebuilt libs (android.system.keystore2-V4-ndk,
+          # libresetprop, confirmationui, suspend, aaid_aidl, ...) that are not all installed
+          # by TWRP_REQUIRED_MODULES. Stage the complete DT_NEEDED closure into recovery/root.
+          python3 ../fixes/crypto/ensure_recovery_elf_deps.py "$P"
           rm -f $P/recovery.img $P/ramdisk-recovery.img
           rm -rf $P/obj/PACKAGING/recovery_intermediates
           m -j4 recoveryimage > /tmp/b_rec2.log 2>&1
@@ -1043,6 +1047,14 @@ jobs:
             exit 1
           fi
           echo "libsysutils size: $(stat -c%s "$LSY")"
+          for _l in libresetprop.so android.system.keystore2-V4-ndk.so android.hardware.confirmationui-V1-ndk.so android.system.suspend-V1-ndk.so android.security.aaid_aidl-cpp.so; do
+            if [ ! -f "out/target/product/pq83p02/recovery/root/system/lib64/$_l" ]; then
+              echo "ERROR: recovery/root/system/lib64/$_l missing (recovery runtime DT_NEEDED)"
+              exit 1
+            fi
+            echo "recovery lib $_l size: $(stat -c%s "out/target/product/pq83p02/recovery/root/system/lib64/$_l")"
+          done
+          python3 ../fixes/crypto/ensure_recovery_elf_deps.py out/target/product/pq83p02 --check
           ls -la out/target/product/pq83p02/recovery.img out/target/product/pq83p02/vendor_boot.img 2>/dev/null || true
           # Make sure the packed ramdisk actually contains the freshly built binary
           echo "recovery root sha256: $(sha256sum "$RBIN" | cut -d' ' -f1)"
