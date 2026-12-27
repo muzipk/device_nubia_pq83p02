@@ -103,7 +103,7 @@ TW_MTP_DEVICE := "/dev/mtp"
 # 其它
 # ---------------------------------------------------------------
 TARGET_OTA_ASSERT_DEVICE := pq83p02
-TW_DEVICE_VERSION := 89
+TW_DEVICE_VERSION := 90
 TW_EXCLUDE_TWRPAPP := true
 TW_INCLUDE_REPACKTOOLS := true
 # 注意：这个开关对 twrp-14.1 是空操作。bootable/recovery/Android.mk 无条件

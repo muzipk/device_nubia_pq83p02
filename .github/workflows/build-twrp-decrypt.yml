@@ -994,6 +994,20 @@ jobs:
           [ "$A" = "0" ] && echo "INJ adbd MISSING_ALL"
           if [ -e "$P/system/bin/toybox" ]; then cp -f "$P/system/bin/toybox" "$RB/toybox"; echo "INJ toybox OK size=$(stat -c %s "$RB/toybox")"; fi
           ls -la "$RB" | grep -E "linker64|bash|adbd|toybox" || true
+          # libvold links NetlinkEvent from libsysutils; ensure it lands in recovery ramdisk.
+          SL="$P/recovery/root/system/lib64"
+          if [ ! -f "$SL/libsysutils.so" ]; then
+            for c in $P/system/lib64/libsysutils.so $P/root/system/lib64/libsysutils.so; do
+              if [ -f "$c" ]; then
+                mkdir -p "$SL"
+                cp -f "$c" "$SL/libsysutils.so"
+                chmod 644 "$SL/libsysutils.so"
+                echo "INJ libsysutils OK from $c size=$(stat -c %s "$SL/libsysutils.so")"
+                break
+              fi
+            done
+          fi
+          ls -la "$SL/libsysutils.so" 2>/dev/null || echo "INJ libsysutils MISSING"
           rm -f $P/recovery.img $P/ramdisk-recovery.img
           rm -rf $P/obj/PACKAGING/recovery_intermediates
           m -j4 recoveryimage > /tmp/b_rec2.log 2>&1
@@ -1023,6 +1037,12 @@ jobs:
             echo "ERROR: recovery binary suspiciously small ($SZ bytes)"
             exit 1
           fi
+          LSY=out/target/product/pq83p02/recovery/root/system/lib64/libsysutils.so
+          if [ ! -f "$LSY" ]; then
+            echo "ERROR: $LSY missing (libvold NetlinkEvent dependency)"
+            exit 1
+          fi
+          echo "libsysutils size: $(stat -c%s "$LSY")"
           ls -la out/target/product/pq83p02/recovery.img out/target/product/pq83p02/vendor_boot.img 2>/dev/null || true
           # Make sure the packed ramdisk actually contains the freshly built binary
           echo "recovery root sha256: $(sha256sum "$RBIN" | cut -d' ' -f1)"
