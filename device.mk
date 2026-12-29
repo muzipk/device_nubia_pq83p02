@@ -10,3 +10,8 @@ PRODUCT_PACKAGES += \
     linker \
     sh \
     toybox
+
+# v98: TWRP fastbootd 及 mock HAL（TW_INCLUDE_FASTBOOTD）
+PRODUCT_PACKAGES += \
+    fastbootd \
+    android.hardware.fastboot@1.0-impl-mock
