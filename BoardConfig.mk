@@ -103,7 +103,7 @@ TW_MTP_DEVICE := "/dev/mtp"
 # 其它
 # ---------------------------------------------------------------
 TARGET_OTA_ASSERT_DEVICE := pq83p02
-TW_DEVICE_VERSION := 91
+TW_DEVICE_VERSION := 98
 TW_EXCLUDE_TWRPAPP := true
 TW_INCLUDE_REPACKTOOLS := true
 # 注意：这个开关对 twrp-14.1 是空操作。bootable/recovery/Android.mk 无条件
@@ -111,3 +111,6 @@ TW_INCLUDE_REPACKTOOLS := true
 # adb 只能来自 init.rc 的 `service adbd /system/bin/adbd`：
 # ramdisk 里没有这个可执行文件，就永远不会有 adb。
 TW_USE_NEW_MINADBD := true
+
+# v98: 启用 fastbootd 菜单入口，并编译 AOSP Android 14 匹配的 fastbootd
+TW_INCLUDE_FASTBOOTD := true
